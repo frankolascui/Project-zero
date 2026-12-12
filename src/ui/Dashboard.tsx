@@ -8,11 +8,13 @@ import { pendingReview } from '../lib/plan';
 import { practicesOn } from '../lib/practice';
 import { pathProgress } from '../lib/paths';
 import { Editor } from './Editor';
+import { ExcelsiorToday, DayCloseBox } from './ExcelsiorBits';
+import type { ExcelsiorDay } from '../lib/excelsior';
 
 type Go = (v: 'arbol' | 'revision' | 'base') => void;
 interface Props {
   plan: Plan; areas: Area[]; today: string; journal: Note | null;
-  practices: Practice[]; onToggleDone: (p: Practice) => void;
+  practices: Practice[]; onToggleDone: (p: Practice) => void; excelsior: ExcelsiorDay | null;
   onPlan: (p: Plan) => void; onNote: (n: Note) => void; onDeleteNote: (n: Note) => void; go: Go;
 }
 
@@ -25,7 +27,7 @@ function useNow() {
 const greeting = (h: number) => (h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches');
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').toUpperCase();
 
-export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, onPlan, onNote, onDeleteNote, go }: Props) {
+export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, excelsior, onPlan, onNote, onDeleteNote, go }: Props) {
   const now = useNow();
   const [purpose, setPurpose] = useState(plan.purpose ?? '');
   const list = practicesOn(practices, today);
@@ -70,6 +72,7 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
 
           <div className="card journal-card">
             <p className="label">Diario</p>
+            <DayCloseBox close={excelsior?.close ?? null} />
             {journal && <Editor key={journal.id} note={journal} areas={areas} onChange={onNote} onDelete={onDeleteNote} />}
           </div>
         </div>
@@ -85,6 +88,8 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
             </p>
             {review && <div><button type="button" className="teal" onClick={() => go('revision')}>Revisar</button></div>}
           </div>
+
+          <ExcelsiorToday day={excelsior} />
 
           <div className="card">
             <p className="label">Base por ámbito</p>

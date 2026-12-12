@@ -275,3 +275,11 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .prompt-box { white-space: pre-wrap; font-size: 12px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin: 0; max-height: 160px; overflow: auto; }
 .draft-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 @media (max-width: 860px) { .path-body { grid-template-columns: 1fr; } .path-step { position: static; } }
+
+/* Datos de Excelsior (solo lectura) */
+.ex-stats { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 10px; }
+.ex-stats b { font-size: 1.4em; margin-right: 4px; }
+.ex-top3 { list-style: none; padding: 0; margin: 4px 0 10px; display: grid; gap: 4px; }
+.ex-top3 li.done { opacity: .55; text-decoration: line-through; }
+.day-close { border-left: 2px solid var(--accent); padding: 4px 0 4px 12px; margin: 0 0 12px; }
+.day-close p { margin: 2px 0; }

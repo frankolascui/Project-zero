@@ -9,6 +9,8 @@ import { addDays, EMPTY_PLAN, pendingReview } from './lib/plan';
 import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practice';
 import { migrateToPaths } from './lib/migrate';
 import { download } from './ui/download';
+import { excelsiorDay } from './lib/excelsior';
+import { DayCloseBox } from './ui/ExcelsiorBits';
 import { conflictCopy, PlanConflict } from './lib/sync';
 import { dayKey } from './lib/ids';
 import { Dashboard } from './ui/Dashboard';
@@ -47,6 +49,9 @@ export function App() {
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
   const [practices, setPractices] = useState<Practice[]>([]);
+  /** Partida de Excelsior de esta cuenta, tal cual (solo lectura, solo en memoria). */
+  const [exState, setExState] = useState<unknown>(null);
+  const exRead = useRef(0);
   const pending = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -64,7 +69,7 @@ export function App() {
       if (uid) {
         try {
           const st = await readExcelsiorState(uid);
-          if (st) loaded.plan = { ...loaded.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) };
+          if (st) { loaded.plan = { ...loaded.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) }; setExState(st); exRead.current = Date.now(); }
         } catch { /* sin Excelsior: seguimos */ }
       }
       // Una sola vez: toda meta pasa a ser un camino. Antes se descarga una copia de lo que había.
@@ -155,6 +160,10 @@ export function App() {
     const onVisibility = async () => {
       if (document.visibilityState === 'hidden') { flush(); savePlanNow(); return; }
       if (store) loadPractices(store); // Excelsior puede haber marcado alguna
+      if (userId && Date.now() - exRead.current > 120_000) {
+        exRead.current = Date.now();
+        readExcelsiorState(userId).then((st) => { if (st) setExState(st); }).catch(() => {});
+      }
       if (!store?.refreshPlan || latestPlan.current) return;
       const fresh = await store.refreshPlan().catch(() => null);
       if (fresh && !latestPlan.current) setData((d) => ({ ...d, plan: { ...fresh, excelsior: d.plan.excelsior ?? fresh.excelsior } }));
@@ -173,7 +182,7 @@ export function App() {
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', warn);
     };
-  }, [flush, savePlanNow, store, loadPractices]);
+  }, [flush, savePlanNow, store, loadPractices, userId]);
 
   const changeNote = useCallback((n: Note) => {
     setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
@@ -286,7 +295,7 @@ export function App() {
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
-            practices={practices} onToggleDone={togglePracticeDone}
+            practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
             onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => go(v)} />
         ) : view === 'base' ? (
           <Base plan={data.plan} areas={data.areas} onChange={changePlan}
@@ -309,7 +318,8 @@ export function App() {
           <NotesView title={areaFilter ? 'Notas del ámbito' : titles[view] ?? 'Notas'} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
             selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={createNew}
             onQuickIdea={view === 'ideas' ? (text) => changeNote(newNote('idea', Date.now(), { title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })) : undefined}
-            onChange={changeNote} onDelete={deleteNote} onClearArea={() => setAreaFilter(null)} />
+            onChange={changeNote} onDelete={deleteNote} onClearArea={() => setAreaFilter(null)}
+            aboveEditor={(n) => (n.kind === 'diario' && n.day ? <DayCloseBox close={excelsiorDay(exState, n.day)?.close ?? null} /> : null)} />
         )}
       </main>
     </div>
