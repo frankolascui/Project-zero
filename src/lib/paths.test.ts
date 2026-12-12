@@ -108,3 +108,15 @@ describe('ramas del skill tree', () => {
     ]);
   });
 });
+
+describe('notas del paso', () => {
+  it('liga y quita notas sin duplicar', async () => {
+    const { addStepNote, removeStepNote, createPath } = await import('./paths');
+    const { plan } = createPath(EMPTY_PLAN, { title: 'Backflip', areaId: null, why: '', deadline: '', steps: [{ title: 'Salto' }] } as never, 1);
+    const st = plan.steps[0].id;
+    let p = addStepNote(plan, st, 'n1');
+    p = addStepNote(p, st, 'n1');
+    expect(p.steps[0].notes).toEqual(['n1']);
+    expect(removeStepNote(p, st, 'n1').steps[0].notes).toEqual([]);
+  });
+});

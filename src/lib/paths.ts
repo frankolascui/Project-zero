@@ -222,3 +222,13 @@ export function treeBranches(areas: Area[], paths: Goal[]): { area: Area | null;
   return out;
 }
 
+
+/** Liga una nota a un paso (sin duplicar). */
+export function addStepNote(plan: Plan, stepId: string, noteId: string): Plan {
+  return { ...plan, steps: plan.steps.map((s) => (s.id === stepId && !(s.notes ?? []).includes(noteId) ? { ...s, notes: [...(s.notes ?? []), noteId] } : s)) };
+}
+
+/** Quita la nota del paso (la nota no se borra). */
+export function removeStepNote(plan: Plan, stepId: string, noteId: string): Plan {
+  return { ...plan, steps: plan.steps.map((s) => (s.id === stepId ? { ...s, notes: (s.notes ?? []).filter((x) => x !== noteId) } : s)) };
+}
