@@ -19,7 +19,7 @@ Lema: **de metas a acciones prácticas del día**. Una meta a un año se descomp
 - **Hoy**: abre la entrada de diario del día. Solo se guarda cuando escribes algo.
 - **Diario, Notas, Ideas**: lista con búsqueda (sin tildes ni mayúsculas) y filtro por carpeta, y editor tipo documento (títulos, listas, tareas, citas, enlaces). Guarda solo.
 - **Ideas**: captura rápida con Enter.
-- **Skill tree**: los 6 ámbitos por prioridad (Salud y biología › Inteligencia en general › Propósito y emprendimiento › Relaciones sociales › Capacidad física › Hobbies y otras skills). Subámbitos que añades tú, con renombrar, ordenar y borrar. Cada nota se puede ligar a ámbitos; al pulsar un ámbito ves sus notas.
+- **Skill tree**: los 7 ámbitos por prioridad (Salud y biología › Mente y creencias › Inteligencia general › Propósito y emprendimiento › Relaciones sociales › Capacidad física › Hobbies y otras skills). Subámbitos que añades tú, con renombrar, ordenar y borrar. Cada nota se puede ligar a ámbitos; al pulsar un ámbito ves sus notas.
 - **Importar / exportar**: importa un vault de Obsidian (carpeta → carpetas, frontmatter y #etiquetas → etiquetas, `YYYY-MM-DD.md` → diario, `[[enlaces]]` conservados como texto; no duplica al reimportar). Exporta todo a Markdown en .zip o una copia completa en JSON.
 - **Cuenta**: entrar con el mismo email que Excelsior (email + código, mismo Supabase) o usarla sin cuenta, solo en este navegador (IndexedDB).
 - Sin IA todavía: llegará como un ajuste, sin rehacer nada.

@@ -8,6 +8,7 @@ import { journalFor, newNote, upsertNote } from './lib/notes';
 import { addDays, EMPTY_PLAN } from './lib/plan';
 import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practice';
 import { migrateToPaths } from './lib/migrate';
+import { AREAS_VERSION, upgradeAreas } from './lib/areas';
 import { download } from './ui/download';
 import { excelsiorDay } from './lib/excelsior';
 import { DayCloseBox } from './ui/ExcelsiorBits';
@@ -79,11 +80,18 @@ export function App() {
       }
       // Una sola vez: toda meta pasa a ser un camino. Antes se descarga una copia de lo que había.
       const mig = migrateToPaths(loaded.plan);
-      if (mig.changed) {
-        download(`sss-copia-antes-de-caminos-${dayKey(Date.now())}.json`, JSON.stringify(loaded, null, 2), 'application/json');
-        loaded.plan = mig.plan;
-        s.savePlan(mig.plan).catch(() => { /* se reintenta en el próximo guardado */ });
-      } else loaded.plan = mig.plan;
+      if (mig.changed) download(`sss-copia-antes-de-caminos-${dayKey(Date.now())}.json`, JSON.stringify(loaded, null, 2), 'application/json');
+      loaded.plan = mig.plan;
+      // Una vez: los ámbitos pasan de 6 a 7 («Mente y creencias»). Solo añade; si lo borras no vuelve.
+      const upAreas = (loaded.plan.areasV ?? 1) < AREAS_VERSION;
+      if (upAreas) {
+        loaded.areas = upgradeAreas(loaded.areas);
+        loaded.plan = { ...loaded.plan, areasV: AREAS_VERSION };
+      }
+      if (mig.changed || upAreas) {
+        // Un solo guardado del plan (la versión en la nube no admite dos a la vez).
+        (upAreas ? s.saveAreas(loaded.areas) : Promise.resolve()).then(() => s.savePlan(loaded.plan)).catch(() => { /* se reintenta en el próximo guardado */ });
+      }
       setData(loaded);
       setStore(s);
       setBoot('ready');
