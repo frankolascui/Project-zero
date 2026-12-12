@@ -92,3 +92,19 @@ describe('editar caminos', () => {
     expect(m.updatePath(p, goal.id, { title: 'Nuevo', why: 'porque' }).goals[0]).toMatchObject({ title: 'Nuevo', why: 'porque' });
   });
 });
+
+describe('ramas del skill tree', () => {
+  it('cuelga cada camino de su ámbito raíz, en orden de prioridad, y deja aparte los que no tienen ámbito', async () => {
+    const { treeBranches } = await import('./paths');
+    const areas = [
+      { id: 'salud', name: 'Salud', parentId: null, order: 0 },
+      { id: 'fisica', name: 'Física', parentId: null, order: 1 },
+      { id: 'acro', name: 'Acrobacias', parentId: 'fisica', order: 0 },
+    ];
+    const g = (id: string, areaId: string | null, createdAt: number) => ({ id, areaId, createdAt, title: id, path: true } as unknown as import('../types').Goal);
+    const b = treeBranches(areas, [g('backflip', 'acro', 2), g('sueno', 'salud', 1), g('suelta', null, 3), g('pino', 'fisica', 1)]);
+    expect(b.map((x) => [x.area?.id ?? null, x.items.map((i) => i.id)])).toEqual([
+      ['salud', ['sueno']], ['fisica', ['pino', 'backflip']], [null, ['suelta']],
+    ]);
+  });
+});
