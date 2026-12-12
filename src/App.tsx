@@ -5,7 +5,7 @@ import type { Store } from './store/types';
 import { localStore } from './store/local';
 import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './store/cloud';
 import { journalFor, newNote, upsertNote } from './lib/notes';
-import { addDays, EMPTY_PLAN, pendingReview } from './lib/plan';
+import { addDays, EMPTY_PLAN } from './lib/plan';
 import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practice';
 import { migrateToPaths } from './lib/migrate';
 import { download } from './ui/download';
@@ -273,7 +273,6 @@ export function App() {
     setDraft(n);
     setSelectedId(n.id);
   };
-  const reviewDue = !!pendingReview(data.plan, dayKey(Date.now()));
   const titles: Partial<Record<View, string>> = { hoy: 'Diario', diario: 'Diario', notas: 'Notas', ideas: 'Ideas' };
 
   return (
@@ -282,7 +281,7 @@ export function App() {
         {NAV.map((n, i) => (
           <span key={n.id} style={{ display: 'contents' }}>
             {(i === 4 || i === 7) && <span className="rail-sep" />}
-            <button type="button" data-label={n.label} aria-label={n.label} className={`nav${view === n.id ? ' on' : ''}${n.id === 'revision' && reviewDue ? ' alert' : ''}`} onClick={() => go(n.id)}><Icon name={n.id} /></button>
+            <button type="button" data-label={n.label} aria-label={n.label} className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}><Icon name={n.id} /></button>
           </span>
         ))}
         <span className="rail-sep" />
@@ -306,7 +305,7 @@ export function App() {
             } : null} />
 
         ) : view === 'revision' ? (
-          <ReviewView key={data.plan.reviews.length} plan={data.plan} areas={data.areas} onChange={changePlan} />
+          <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} onChange={changePlan} />
         ) : view === 'arbol' ? (
           <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />

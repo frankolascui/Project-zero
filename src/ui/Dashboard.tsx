@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import type { Area, Note, Plan, Practice } from '../types';
 import { childrenOf } from '../lib/areas';
 import { areaBase } from '../lib/habits';
-import { pendingReview } from '../lib/plan';
 import { practicesOn } from '../lib/practice';
 import { pathProgress } from '../lib/paths';
 import { Editor } from './Editor';
@@ -32,7 +31,6 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
   const [purpose, setPurpose] = useState(plan.purpose ?? '');
   const list = practicesOn(practices, today);
   const done = list.filter((p) => p.doneAt).length;
-  const review = pendingReview(plan, today);
   const next = plan.goals.filter((g) => g.path && g.status === 'activa').map((g) => ({ g, step: pathProgress(plan, g.id).current })).find((x) => x.step && !list.some((p) => p.stepId === x.step!.id));
   const h = now.getHours(), m = String(now.getMinutes()).padStart(2, '0');
   const bases = childrenOf(areas, null).map((a) => ({ area: a, b: areaBase(plan, areas, a.id, today) })).filter((x) => x.b.habits > 0);
@@ -81,12 +79,10 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
           <div className="card">
             <p className="label">Tu día</p>
             <p className="big-msg">
-              {review ? 'Tienes pendiente la revisión de la semana pasada. Empieza por ahí.'
-                : !list.length ? (next ? `Elige qué practicar hoy. Siguiente paso: «${next.step!.title}» de ${next.g.title}.` : 'Crea tu primer camino en el skill tree.')
+              {!list.length ? (next ? `Elige qué practicar hoy. Siguiente paso: «${next.step!.title}» de ${next.g.title}.` : 'Crea tu primer camino en el skill tree.')
                   : done === list.length ? 'Todo lo elegido para hoy está hecho.'
                     : `Te quedan ${list.length - done} de ${list.length}. Las marcas también en Excelsior.`}
             </p>
-            {review && <div><button type="button" className="teal" onClick={() => go('revision')}>Revisar</button></div>}
           </div>
 
           <ExcelsiorToday day={excelsior} />
