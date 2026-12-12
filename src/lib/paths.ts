@@ -1,7 +1,8 @@
 // Caminos estilo Duolingo: una habilidad partida en pasos encadenados (salto → tuck jump → … → backflip).
 // Un camino es una meta con `path: true`; sus progresiones son los pasos, en orden y sin fecha.
 // Solo se desbloquea el siguiente cuando superas el actual. La IA, si la usas, solo propone el JSON de pasos.
-import type { Goal, Plan, Step } from '../types';
+import type { Area, Goal, Plan, Step } from '../types';
+import { childrenOf } from './areas';
 import { uid } from './ids';
 import { clampXp, MAX_XP, MIN_XP } from './practice';
 
@@ -203,3 +204,21 @@ async function askGemini(cfg: AiConfig, prompt: string): Promise<string> {
   if (!res.ok) throw new Error(`La API respondió ${res.status}: ${body?.error?.message ?? 'error desconocido'}`);
   return body?.candidates?.[0]?.content?.parts?.map((x) => x.text ?? '').join('') ?? '';
 }
+
+/** Ramas del skill tree: los ámbitos de primer nivel por prioridad y, colgando, los caminos de ese ámbito o sus subámbitos. */
+export function treeBranches(areas: Area[], paths: Goal[]): { area: Area | null; items: Goal[] }[] {
+  const rootOf = (id: string | null): string | null => {
+    let a = id ? areas.find((x) => x.id === id) : undefined;
+    while (a && a.parentId) a = areas.find((x) => x.id === a!.parentId);
+    return a?.id ?? null;
+  };
+  const byRoot = new Map<string | null, Goal[]>();
+  for (const g of [...paths].sort((a, b) => a.createdAt - b.createdAt)) {
+    const r = rootOf(g.areaId ?? null);
+    byRoot.set(r, [...(byRoot.get(r) ?? []), g]);
+  }
+  const out: { area: Area | null; items: Goal[] }[] = childrenOf(areas, null).map((a) => ({ area: a, items: byRoot.get(a.id) ?? [] }));
+  if (byRoot.get(null)?.length) out.push({ area: null, items: byRoot.get(null)! });
+  return out;
+}
+

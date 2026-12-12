@@ -3,14 +3,14 @@
 import { useState } from 'react';
 import { clampXp } from '../lib/practice';
 import type { Area, Plan, Practice } from '../types';
-import { isPlanned, timesPracticed } from '../lib/practice';
+import { isPlanned, practicesOn, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { addDays } from '../lib/plan';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
   saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps,
-  addPathStep, editPathStep, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
+  addPathStep, editPathStep, treeBranches, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
 } from '../lib/paths';
 
 interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
@@ -18,37 +18,65 @@ interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: P
 
 export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath }: Props) {
   const [open, setOpen] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<string | null | false>(false); // false = cerrado; string/null = ámbito elegido
   const paths = plan.goals.filter((g) => g.path && g.status !== 'descartada');
-  const order = new Map(flatten(areas).map((a, i) => [a.id, i]));
-  paths.sort((a, b) => (order.get(a.areaId ?? '') ?? 999) - (order.get(b.areaId ?? '') ?? 999) || a.createdAt - b.createdAt);
   const current = paths.find((g) => g.id === open);
 
   if (current) return <PathMap plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} />;
 
+  const today = dayKey(Date.now());
+  const branches = treeBranches(areas, paths);
+  const todayCount = practicesOn(practices, today).length;
+
   return (
     <div className="paths">
-      {creating
-        ? <NewPath areas={areas} onCancel={() => setCreating(false)} onCreate={(d) => {
+      {creating !== false
+        ? <NewPath areas={areas} initialArea={creating} onCancel={() => setCreating(false)} onCreate={(d) => {
             const { plan: p, goal } = createPath(plan, d, Date.now());
             onPlan(p); setCreating(false); setOpen(goal.id);
           }} />
-        : <button type="button" className="primary" onClick={() => setCreating(true)}>+ Nuevo camino</button>}
-      {paths.length === 0 && !creating && <p className="muted">Aún no tienes caminos. Crea uno: por ejemplo «Backflip», y la app te lo parte en pasos (salto → tuck jump → … → backflip).</p>}
-      <div className="path-cards">
-        {paths.map((g) => {
-          const pr = pathProgress(plan, g.id);
-          const pct = pr.total ? pr.done / pr.total : 0;
-          return (
-            <button type="button" key={g.id} className="card path-card" onClick={() => setOpen(g.id)}>
-              <span className="label">{g.areaId ? areaPath(areas, g.areaId) : 'Sin ámbito'}</span>
-              <strong className="path-title">{g.title}</strong>
-              <div className="bar"><div className="fill" style={{ width: `${pct * 100}%` }} /></div>
-              <span className="muted small">{pr.done}/{pr.total} pasos · {pr.current ? `Ahora: ${pr.current.title}` : '¡Completado!'}</span>
-            </button>
-          );
-        })}
-      </div>
+        : <div className="row"><button type="button" className="primary" onClick={() => setCreating(null)}>+ Nuevo camino</button>
+            <span className="muted small">{paths.length} {paths.length === 1 ? 'camino' : 'caminos'} · {todayCount} en Hoy</span></div>}
+      {paths.length === 0 && creating === false && <p className="muted">Aún no tienes caminos. Crea uno: por ejemplo «Backflip», y la app te lo parte en pasos (salto → tuck jump → … → backflip).</p>}
+      <ol className="skilltree">
+        {branches.map(({ area, items }) => (
+          <li key={area?.id ?? 'none'} className={`branch${items.length ? '' : ' quiet'}`}>
+            <div className="branch-head">
+              <span className="branch-dot" />
+              <strong>{area ? area.name : 'Sin ámbito'}</strong>
+              {area && <span className={`phase ${plan.phases[area.id]?.phase ?? 'base'}`}>{plan.phases[area.id]?.phase === 'estable' ? 'Estable' : 'Base'}</span>}
+              <span className="spacer" />
+              {area && <button type="button" className="ghost small" onClick={() => setCreating(area.id)} title={`Nuevo camino en ${area.name}`}>+ Camino</button>}
+            </div>
+            {items.length > 0 && (
+              <ul className="branch-paths">
+                {items.map((g) => {
+                  const pr = pathProgress(plan, g.id);
+                  const pct = pr.total ? pr.done / pr.total : 0;
+                  const C = 2 * Math.PI * 18;
+                  const inToday = pr.current ? isPlanned(practices, pr.current.id, today) : false;
+                  const sub = g.areaId && area && g.areaId !== area.id ? areaPath(areas, g.areaId).split(' › ').slice(1).join(' › ') : '';
+                  return (
+                    <li key={g.id}>
+                      <button type="button" className={`skill${pr.current ? '' : ' done'}`} onClick={() => setOpen(g.id)}>
+                        <svg className="skill-ring" viewBox="0 0 44 44" aria-hidden="true">
+                          <circle className="track" cx="22" cy="22" r="18" />
+                          <circle className="val" cx="22" cy="22" r="18" strokeDasharray={`${pct * C} ${C}`} />
+                          <text x="22" y="26.5" textAnchor="middle">{pr.current ? `${pr.done}/${pr.total}` : '★'}</text>
+                        </svg>
+                        <span className="skill-text">
+                          <strong>{g.title}</strong>
+                          <span className="muted small">{sub ? `${sub} · ` : ''}{pr.current ? `Ahora: ${pr.current.title}` : 'Completado'}{inToday ? ' · en Hoy' : ''}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -206,10 +234,10 @@ function XpButton({ plan, goalId, onPlan }: { plan: Plan; goalId: string; onPlan
 
 type Mode = 'ia' | 'pegar' | 'mano';
 
-function NewPath({ areas, onCreate, onCancel }: { areas: Area[]; onCancel: () => void; onCreate: (d: { title: string; areaId: string | null; why: string; deadline: string; steps: PathStepDraft[] }) => void }) {
+function NewPath({ areas, initialArea, onCreate, onCancel }: { areas: Area[]; initialArea?: string | null; onCancel: () => void; onCreate: (d: { title: string; areaId: string | null; why: string; deadline: string; steps: PathStepDraft[] }) => void }) {
   const [skill, setSkill] = useState('');
   const [level, setLevel] = useState('');
-  const [areaId, setAreaId] = useState(areas.find((a) => a.id === 'fisica')?.id ?? '');
+  const [areaId, setAreaId] = useState(initialArea ?? areas.find((a) => a.id === 'fisica')?.id ?? '');
   const [mode, setMode] = useState<Mode>(loadAi().key ? 'ia' : 'pegar');
   const [ai, setAi] = useState(loadAi());
   const [pasted, setPasted] = useState('');
