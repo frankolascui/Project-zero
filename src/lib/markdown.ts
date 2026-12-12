@@ -4,7 +4,21 @@ import type { Note } from '../types';
 
 const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced' });
 
-export function noteToMarkdown(n: Note): string {
+// Los enlaces entre notas salen como [[Título]] (o [[Título|texto]]), como en Obsidian.
+let titleOf: (id: string) => string | undefined = () => undefined;
+td.addRule('wikilink', {
+  filter: (node) => node.nodeName === 'A' && (node.getAttribute('href') ?? '').startsWith('#nota/'),
+  replacement: (content, node) => {
+    const id = decodeURIComponent(((node as HTMLElement).getAttribute('href') ?? '').slice('#nota/'.length));
+    const title = titleOf(id) ?? content;
+    return content && content !== title ? `[[${title}|${content}]]` : `[[${title}]]`;
+  },
+});
+
+/** `notes`: todas las notas, para escribir los enlaces internos con el título actual de su nota. */
+export function noteToMarkdown(n: Note, notes: Note[] = []): string {
+  const byId = new Map(notes.map((x) => [x.id, x.title]));
+  titleOf = (id) => byId.get(id) || undefined;
   const fm = ['---', `tipo: ${n.kind}`];
   if (n.day) fm.push(`dia: ${n.day}`);
   if (n.tags.length) fm.push(`tags: [${n.tags.join(', ')}]`);

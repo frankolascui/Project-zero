@@ -11,6 +11,8 @@ import { migrateToPaths } from './lib/migrate';
 import { download } from './ui/download';
 import { excelsiorDay } from './lib/excelsior';
 import { DayCloseBox } from './ui/ExcelsiorBits';
+import { NoteLinksCtx, type NoteLinksApi } from './ui/NoteLinks';
+import { resolveAll } from './lib/links';
 import { conflictCopy, PlanConflict } from './lib/sync';
 import { dayKey } from './lib/ids';
 import { Dashboard } from './ui/Dashboard';
@@ -234,6 +236,33 @@ export function App() {
     for (const p of gone) await store.deletePractice(p.id).catch((e) => setStatus((e as Error).message));
   };
 
+  const linkApi: NoteLinksApi = {
+    notes: data.notes,
+    open: (id) => {
+      const n = data.notes.find((x) => x.id === id);
+      if (!n) { setStatus('Esa nota ya no existe.'); return; }
+      setView(n.kind === 'diario' ? 'diario' : n.kind === 'idea' ? 'ideas' : 'notas');
+      setAreaFilter(null); setDraft(null); setSelectedId(n.id);
+    },
+    create: (title) => {
+      const n = newNote('nota', Date.now(), { title: title.trim() });
+      setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
+      pending.current.set(n.id, n);
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(flush, SAVE_DELAY);
+      return n.id;
+    },
+  };
+
+  /** Convierte los [[Título]] de todas las notas en enlaces (tras importar un vault, o a mano en Datos). */
+  const convertLinks = async (notes: Note[]): Promise<number> => {
+    const changed = resolveAll(notes, Date.now());
+    if (!changed.length) return 0;
+    setData((d) => ({ ...d, notes: changed.reduce(upsertNote, d.notes) }));
+    await store?.saveNotes(changed);
+    return changed.length;
+  };
+
   const deleteNote = async (n: Note) => {
     if (!window.confirm(`¿Borrar «${n.title || 'Sin título'}»? No se puede deshacer.`)) return;
     pending.current.delete(n.id);
@@ -290,6 +319,7 @@ export function App() {
           ? <button type="button" className="nav" data-label={`Salir (${email ?? 'cuenta'})`} aria-label="Salir" onClick={async () => { await flush(); await signOut(); location.reload(); }}><Icon name="salir" /></button>
           : <button type="button" className="nav" data-label="Solo en este navegador · Entrar con cuenta" aria-label="Entrar con cuenta" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}><Icon name="entrar" /></button>}
       </nav>
+      <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
         {view === 'hoy' ? (
@@ -311,7 +341,8 @@ export function App() {
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'datos' ? (
           <ImportExport data={data}
-            onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); }}
+            onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...data.notes]); }}
+            onConvertLinks={() => convertLinks(data.notes)}
             onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
           <NotesView title={areaFilter ? 'Notas del ámbito' : titles[view] ?? 'Notas'} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
@@ -321,6 +352,7 @@ export function App() {
             aboveEditor={(n) => (n.kind === 'diario' && n.day ? <DayCloseBox close={excelsiorDay(exState, n.day)?.close ?? null} /> : null)} />
         )}
       </main>
+      </NoteLinksCtx.Provider>
     </div>
   );
 }

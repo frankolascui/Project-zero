@@ -1,0 +1,13 @@
+// Contexto para los enlaces entre notas: qué notas hay, abrir una y crear una nueva desde «[[».
+import { createContext, useContext } from 'react';
+import type { Note } from '../types';
+
+export interface NoteLinksApi {
+  notes: Note[];
+  open: (id: string) => void;
+  /** Crea una nota vacía con ese título (sin abrirla) y devuelve su id. */
+  create: (title: string) => string;
+}
+
+export const NoteLinksCtx = createContext<NoteLinksApi | null>(null);
+export const useNoteLinks = () => useContext(NoteLinksCtx);

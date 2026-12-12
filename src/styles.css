@@ -283,3 +283,12 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .ex-top3 li.done { opacity: .55; text-decoration: line-through; }
 .day-close { border-left: 2px solid var(--accent); padding: 4px 0 4px 12px; margin: 0 0 12px; }
 .day-close p { margin: 2px 0; }
+
+/* Enlaces entre notas [[ ]] */
+.doc { position: relative; }
+.doc-body a[href^="#nota/"] { color: var(--accent); text-decoration: none; border-bottom: 1px dashed currentColor; cursor: pointer; }
+.wiki-pop { position: absolute; z-index: 20; list-style: none; margin: 0; padding: 4px; min-width: 220px; max-width: 320px;
+  background: var(--panel-solid); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.4); }
+.wiki-pop button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 6px; color: inherit; }
+.wiki-pop button.on, .wiki-pop button:hover { background: var(--accent-dim); }
+.backlinks { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
