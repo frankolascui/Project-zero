@@ -1,6 +1,6 @@
 // Skill tree: tus ámbitos por prioridad, sus subámbitos, y bajo cada uno las metas y todo lo que puedes hacer.
 // Aquí eliges qué va a hoy y a esta semana. No hay puntuaciones.
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import type { Area, Note, Plan } from '../types';
 import { addArea, childrenOf, moveArea, removeArea, renameArea } from '../lib/areas';
 import { dayKey } from '../lib/ids';
@@ -19,21 +19,24 @@ interface Props {
   onChange: (areas: Area[]) => void;
   onPlan: (p: Plan) => void;
   onOpenArea: (id: string) => void;
+  /** Base de cada ámbito (hábitos de Excelsior y fase Base/Estable), debajo del árbol. */
+  base?: ReactNode;
+  initialTab?: 'caminos' | 'ambitos';
 }
 
 const PlanCtx = createContext<{ plan: Plan; onPlan: (p: Plan) => void; today: string; monday: string } | null>(null);
 
-export function SkillTree({ areas, notes, plan, practices, onPractice, onDeletePath, onChange, onPlan, onOpenArea }: Props) {
+export function SkillTree({ areas, notes, plan, practices, onPractice, onDeletePath, onChange, onPlan, onOpenArea, base, initialTab }: Props) {
   const today = dayKey(Date.now());
   const count = (id: string) => notes.filter((n) => n.areaIds.includes(id)).length;
-  const [tab, setTab] = useState<'caminos' | 'ambitos'>('caminos');
+  const [tab, setTab] = useState<'caminos' | 'ambitos'>(initialTab ?? 'caminos');
   return (
     <section className="page">
       <header className="page-head">
         <h1>Skill tree</h1>
         <p className="muted">{tab === 'caminos'
           ? 'Caminos paso a paso: cada habilidad se abre nivel a nivel, como en Duolingo.'
-          : 'Tus ámbitos por prioridad. Pulsa uno para ver sus notas.'}</p>
+          : 'Tus ámbitos por prioridad y su base de hábitos. Pulsa uno para ver sus notas.'}</p>
         <div className="chips">
           <button type="button" className={`chip${tab === 'caminos' ? ' on' : ''}`} onClick={() => setTab('caminos')}>Caminos</button>
           <button type="button" className={`chip${tab === 'ambitos' ? ' on' : ''}`} onClick={() => setTab('ambitos')}>Ámbitos</button>
@@ -46,6 +49,7 @@ export function SkillTree({ areas, notes, plan, practices, onPractice, onDeleteP
           <Node key={a.id} area={a} areas={areas} depth={0} rank={i + 1} count={count} onChange={onChange} onOpenArea={onOpenArea} />
         ))}
       </ol>
+      {base}
       </PlanCtx.Provider>
       )}
     </section>

@@ -24,9 +24,9 @@ export function Base({ plan, areas, onChange, readCloud }: Props) {
   };
 
   return (
-    <section className="page">
+    <section className="base-sec">
       <header className="page-head">
-        <h1>Base</h1>
+        <h2>Base de cada ámbito</h2>
         <p className="muted">Primero estabilizar cada ámbito con sus hábitos; después, con el tiempo que quede, mejorar habilidades. Los hábitos se marcan en Excelsior; SSS solo los lee.</p>
       </header>
 

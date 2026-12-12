@@ -6,11 +6,12 @@ import { childrenOf } from '../lib/areas';
 import { areaBase } from '../lib/habits';
 import { practicesOn } from '../lib/practice';
 import { pathProgress } from '../lib/paths';
+import { addDays, mondayOf, reviewOf } from '../lib/plan';
 import { Editor } from './Editor';
 import { ExcelsiorToday, DayCloseBox } from './ExcelsiorBits';
 import type { ExcelsiorDay } from '../lib/excelsior';
 
-type Go = (v: 'arbol' | 'revision' | 'base') => void;
+type Go = (v: 'arbol' | 'revision' | 'ambitos') => void;
 interface Props {
   plan: Plan; areas: Area[]; today: string; journal: Note | null;
   practices: Practice[]; onToggleDone: (p: Practice) => void; excelsior: ExcelsiorDay | null;
@@ -33,6 +34,8 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
   const done = list.filter((p) => p.doneAt).length;
   const next = plan.goals.filter((g) => g.path && g.status === 'activa').map((g) => ({ g, step: pathProgress(plan, g.id).current })).find((x) => x.step && !list.some((p) => p.stepId === x.step!.id));
   const h = now.getHours(), m = String(now.getMinutes()).padStart(2, '0');
+  const wd = new Date(`${today}T12:00:00`).getDay();
+  const reviewDue = (wd === 0 || wd === 1) && !reviewOf(plan, addDays(mondayOf(today), wd === 0 ? 0 : -7));
   const bases = childrenOf(areas, null).map((a) => ({ area: a, b: areaBase(plan, areas, a.id, today) })).filter((x) => x.b.habits > 0);
 
   return (
@@ -87,9 +90,15 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
 
           <ExcelsiorToday day={excelsior} />
 
+          <div className={`card review-card${reviewDue ? ' due' : ''}`}>
+            <p className="label">Revisión semanal</p>
+            <p className="muted small">{reviewDue ? 'Toca revisar la semana pasada: qué tal tus caminos.' : 'Lee la revisión de Excelsior y apunta cómo van tus caminos.'}</p>
+            <div className="row"><button type="button" className={reviewDue ? 'primary' : 'ghost'} onClick={() => go('revision')}>Abrir revisión</button></div>
+          </div>
+
           <div className="card">
             <p className="label">Base por ámbito</p>
-            {!bases.length && <p className="muted small">Asigna tus hábitos de Excelsior a ámbitos en <button type="button" className="link" onClick={() => go('base')}>Base</button>.</p>}
+            {!bases.length && <p className="muted small">Asigna tus hábitos de Excelsior a ámbitos en <button type="button" className="link" onClick={() => go('ambitos')}>Caminos → Ámbitos</button>.</p>}
             {bases.map(({ area, b }) => {
               const r = b.thisWeek ?? 0, C = 2 * Math.PI * 16;
               return (

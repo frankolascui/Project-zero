@@ -306,3 +306,18 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .edit-steps { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }
 .xp-field { width: 90px; }
 .path-edit .grow { flex: 1; min-width: 160px; }
+
+/* Terminar SSS · tarea 1: menú de 4 */
+.base-sec { display: grid; gap: 16px; margin-top: 12px; padding-top: 20px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.base-sec h2 { font-size: 18px; font-weight: 700; }
+.kind-tabs { margin: 8px 0 4px; }
+.back-hoy { margin: 16px 0 0 24px; }
+.review-card.due { border-color: var(--accent); }
+.page { grid-template-columns: minmax(0, 1fr); }
+.base-sec > * { min-width: 0; }
+@media (max-width: 700px) {
+  .node-row { flex-wrap: wrap; gap: 6px 8px; }
+  .node-row .icon { opacity: 1; padding: 2px 6px; }
+  .node-row .small { white-space: nowrap; }
+  .node-add { margin-left: 0; }
+}
