@@ -1,13 +1,13 @@
 // Lista + documento: a la izquierda buscas y eliges, a la derecha escribes.
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Area, Note, NoteKind } from '../types';
-import { KIND_LABEL, excerpt, folders, searchNotes, sortNotes } from '../lib/notes';
+import { BELIEF_TAG, KIND_LABEL, excerpt, folders, searchNotes, sortNotes } from '../lib/notes';
 import { areaPath } from '../lib/areas';
 import { Editor } from './Editor';
 
 interface Props {
   title: string;
-  kind: NoteKind | null;
+  kind: NoteFilter;
   areaId: string | null;
   notes: Note[];
   areas: Area[];
@@ -21,16 +21,18 @@ interface Props {
   /** Encima del editor (p. ej. el cierre del día de Excelsior en una entrada de diario). */
   aboveEditor?: (n: Note) => ReactNode;
   /** Filtro Todas / Diario / Notas / Ideas: en SSS todo son notas, como en Obsidian. */
-  kindTabs?: { value: NoteKind | null; onChange: (k: NoteKind | null) => void };
+  kindTabs?: { value: NoteFilter; onChange: (k: NoteFilter) => void };
 }
 
-const KIND_TABS: [NoteKind | null, string][] = [[null, 'Todas'], ['diario', 'Diario'], ['nota', 'Notas'], ['idea', 'Ideas']];
+/** Tipo de nota, o «creencia» (notas con la etiqueta #creencia: tu banco de creencias). */
+export type NoteFilter = NoteKind | 'creencia' | null;
+const KIND_TABS: [NoteFilter, string][] = [[null, 'Todas'], ['diario', 'Diario'], ['nota', 'Notas'], ['idea', 'Ideas'], ['creencia', 'Creencias']];
 
 export function NotesView(p: Props) {
   const [q, setQ] = useState('');
   const [folder, setFolder] = useState('');
   const [idea, setIdea] = useState('');
-  const scoped = useMemo(() => p.notes.filter((n) => (!p.kind || n.kind === p.kind) && (!p.areaId || n.areaIds.includes(p.areaId))), [p.notes, p.kind, p.areaId]);
+  const scoped = useMemo(() => p.notes.filter((n) => (!p.kind || (p.kind === 'creencia' ? n.tags.includes(BELIEF_TAG) : n.kind === p.kind)) && (!p.areaId || n.areaIds.includes(p.areaId))), [p.notes, p.kind, p.areaId]);
   const list = useMemo(() => sortNotes(searchNotes(scoped.filter((n) => !folder || n.folder === folder), q)), [scoped, q, folder]);
   const allFolders = useMemo(() => folders(scoped), [scoped]);
 

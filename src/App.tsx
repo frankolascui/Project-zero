@@ -1,10 +1,10 @@
 // SSS: segundo cerebro. Diario, notas, ideas y skill tree; datos en Supabase (cuenta de Excelsior) o en este navegador.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Area, Data, Note, NoteKind, Plan, Practice } from './types';
+import type { Area, Data, Note, Plan, Practice } from './types';
 import type { Store } from './store/types';
 import { localStore } from './store/local';
 import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './store/cloud';
-import { journalFor, newNote, upsertNote } from './lib/notes';
+import { BELIEF_TAG, BELIEF_TEMPLATE, journalFor, newNote, upsertNote } from './lib/notes';
 import { addDays, EMPTY_PLAN } from './lib/plan';
 import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practice';
 import { migrateToPaths } from './lib/migrate';
@@ -23,7 +23,7 @@ import { Icon } from './ui/Icon';
 import { ReviewView } from './ui/Review';
 import { Base } from './ui/Base';
 import { snapshotFrom } from './lib/habits';
-import { NotesView } from './ui/NotesView';
+import { NotesView, type NoteFilter } from './ui/NotesView';
 import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
@@ -50,7 +50,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
-  const [kindFilter, setKindFilter] = useState<NoteKind | null>(null);
+  const [kindFilter, setKindFilter] = useState<NoteFilter>(null);
   const [treeTab, setTreeTab] = useState<'caminos' | 'ambitos'>('caminos');
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
   const [practices, setPractices] = useState<Practice[]>([]);
@@ -314,7 +314,9 @@ export function App() {
       setSelectedId(note.id);
       return;
     }
-    const n = newNote(kind ?? 'nota', Date.now(), { areaIds: areaFilter ? [areaFilter] : [] });
+    const n = kind === 'creencia'
+      ? newNote('nota', Date.now(), { tags: [BELIEF_TAG], areaIds: data.areas.some((a) => a.id === 'mente') ? ['mente'] : [], html: BELIEF_TEMPLATE })
+      : newNote(kind ?? 'nota', Date.now(), { areaIds: areaFilter ? [areaFilter] : [] });
     setDraft(n);
     setSelectedId(n.id);
   };
