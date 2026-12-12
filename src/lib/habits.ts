@@ -6,9 +6,11 @@ import { dayKey } from './ids';
 
 /** Lee un GameState de Excelsior (de la nube o de su copia JSON) y se queda solo con hábitos y marcas. */
 export function snapshotFrom(state: unknown, source: ExcelsiorSnapshot['source'], now: number): ExcelsiorSnapshot {
-  const st = state as { habits?: unknown[]; habitCompletions?: unknown[] } | null;
+  const st = state as { habits?: unknown[]; retiredHabits?: unknown[]; habitCompletions?: unknown[] } | null;
   if (!st || !Array.isArray(st.habits)) throw new Error('No encuentro hábitos de Excelsior en esos datos.');
-  const habits: ExcelsiorHabit[] = (st.habits as Record<string, unknown>[])
+  // Los retirados también: sus semanas pasadas siguen contando para la base del ámbito.
+  const all = [...st.habits, ...(Array.isArray(st.retiredHabits) ? st.retiredHabits : [])];
+  const habits: ExcelsiorHabit[] = (all as Record<string, unknown>[])
     .filter((h) => typeof h.id === 'string' && typeof h.name === 'string')
     .map((h) => ({
       id: h.id as string, name: h.name as string, frequency: h.frequency === 'weekly' ? 'weekly' : 'daily',

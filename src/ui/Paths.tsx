@@ -1,18 +1,22 @@
 // Caminos estilo Duolingo dentro del skill tree. Cada camino es una habilidad partida en pasos;
 // solo se abre el siguiente cuando superas el actual. La IA (opcional) solo propone los pasos.
 import { useState } from 'react';
-import type { Area, Plan } from '../types';
+import { clampXp } from '../lib/practice';
+import type { Area, Plan, Practice } from '../types';
+import { isPlanned, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { addDays } from '../lib/plan';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
-  practiceOn, practicedOn, saveAi, undoStep, type PathDraft, type PathStepDraft,
+  saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps,
+  addPathStep, editPathStep, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
 } from '../lib/paths';
 
-interface Props { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void }
+interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
+interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void }
 
-export function Paths({ areas, plan, onPlan }: Props) {
+export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const paths = plan.goals.filter((g) => g.path && g.status !== 'descartada');
@@ -20,7 +24,7 @@ export function Paths({ areas, plan, onPlan }: Props) {
   paths.sort((a, b) => (order.get(a.areaId ?? '') ?? 999) - (order.get(b.areaId ?? '') ?? 999) || a.createdAt - b.createdAt);
   const current = paths.find((g) => g.id === open);
 
-  if (current) return <PathMap plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} />;
+  if (current) return <PathMap plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} />;
 
   return (
     <div className="paths">
@@ -49,13 +53,15 @@ export function Paths({ areas, plan, onPlan }: Props) {
   );
 }
 
-function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
+function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, onDeletePath }: PracticeProps & { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
   const goal = plan.goals.find((g) => g.id === goalId)!;
   const states = pathState(plan, goalId);
   const pr = pathProgress(plan, goalId);
   const [sel, setSel] = useState<string | null>(pr.current?.id ?? null);
   const today = dayKey(Date.now());
   const chosen = states.find((x) => x.step.id === sel);
+  const [editing, setEditing] = useState(false);
+  if (editing) return <PathEditor plan={plan} goalId={goalId} areas={areas} onPlan={onPlan} onDone={() => setEditing(false)} />;
   // Zigzag tipo Duolingo: desplazamiento horizontal suave por posición.
   const offsets = [0, 60, 90, 60, 0, -60, -90, -60];
 
@@ -64,10 +70,11 @@ function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: 
       <div className="row">
         <button type="button" className="ghost" onClick={onBack}>← Caminos</button>
         <span className="spacer" />
+        <button type="button" className="ghost small" onClick={() => setEditing(true)}>Editar camino</button>
         <button type="button" className="ghost small danger" onClick={() => {
           if (window.confirm(`¿Borrar el camino «${goal.title}» y su progreso?`)) {
-            onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId),
-              actions: plan.actions.filter((a) => a.goalId !== goalId), picks: plan.picks.filter((k) => plan.actions.find((a) => a.id === k.actionId)?.goalId !== goalId) });
+            onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId) });
+            onDeletePath(goalId);
             onBack();
           }
         }}>Borrar camino</button>
@@ -76,6 +83,7 @@ function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: 
         <span className="label">{goal.areaId ? areaPath(areas, goal.areaId) : 'Sin ámbito'}</span>
         <h1>{goal.title}</h1>
         <span className="muted">{pr.done}/{pr.total} pasos{goal.status === 'cumplida' ? ' · Completado' : ''}</span>
+        <XpButton plan={plan} goalId={goalId} onPlan={onPlan} />
       </header>
       <div className="path-body">
         <ol className="path-map">
@@ -96,12 +104,16 @@ function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: 
             {chosen.step.detail && <p>{chosen.step.detail}</p>}
             {chosen.step.check && <p><span className="muted">Lo superas cuando: </span>{chosen.step.check}</p>}
             {chosen.step.drill && <p><span className="muted">Práctica: </span>{chosen.step.drill}</p>}
+            <p className="muted small">{chosen.step.xp ?? 15} XP en Excelsior por práctica · practicado {timesPracticed(practices, chosen.step.id)} {timesPracticed(practices, chosen.step.id) === 1 ? 'vez' : 'veces'}</p>
             {chosen.state === 'actual' && (
               <div className="row wrap">
-                <button type="button" className="teal" disabled={practicedOn(plan, chosen.step.id, today)} onClick={() => onPlan(practiceOn(plan, chosen.step.id, today, Date.now()))}>
-                  {practicedOn(plan, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
+                <button type="button" className={isPlanned(practices, chosen.step.id, today) ? 'ghost' : 'teal'} onClick={() => onPractice(chosen.step.id, today)}
+                  title={isPlanned(practices, chosen.step.id, today) ? 'Quitar de Hoy' : 'Llevar a Hoy (aquí y en Excelsior)'}>
+                  {isPlanned(practices, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
                 </button>
-                <button type="button" className="ghost" disabled={practicedOn(plan, chosen.step.id, addDays(today, 1))} onClick={() => onPlan(practiceOn(plan, chosen.step.id, addDays(today, 1), Date.now()))}>Mañana</button>
+                <button type="button" className="ghost" onClick={() => onPractice(chosen.step.id, addDays(today, 1))}>
+                  {isPlanned(practices, chosen.step.id, addDays(today, 1)) ? 'Mañana ✓' : 'Mañana'}
+                </button>
                 <span className="spacer" />
                 <button type="button" className="primary" onClick={() => {
                   const p = completeStep(plan, chosen.step.id, Date.now());
@@ -116,6 +128,79 @@ function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: 
         )}
       </div>
     </div>
+  );
+}
+
+/** Editar un camino: nombre, porqué, ámbito y pasos (añadir, ordenar, reescribir, quitar). Se guarda al momento. */
+function PathEditor({ plan, goalId, areas, onPlan, onDone }: { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onDone: () => void }) {
+  const goal = plan.goals.find((g) => g.id === goalId)!;
+  const steps = pathSteps(plan, goalId);
+  const [adding, setAdding] = useState('');
+  return (
+    <div className="path-view path-edit">
+      <div className="row">
+        <button type="button" className="primary" onClick={onDone}>Listo</button>
+        <span className="muted small">Los cambios se guardan solos. Cambiar un paso conserva sus prácticas y su XP.</span>
+      </div>
+      <div className="card grid-gap">
+        <label className="field"><span>Camino</span><input value={goal.title} onChange={(e) => onPlan(updatePath(plan, goalId, { title: e.target.value }))} /></label>
+        <label className="field"><span>Por qué (sale en la revisión)</span><input value={goal.why} placeholder="Para qué lo quieres" onChange={(e) => onPlan(updatePath(plan, goalId, { why: e.target.value }))} /></label>
+        <label className="field"><span>Ámbito</span>
+          <select value={goal.areaId ?? ''} onChange={(e) => onPlan(updatePath(plan, goalId, { areaId: e.target.value || null }))}>
+            <option value="">Sin ámbito</option>
+            {flatten(areas).map((a) => <option key={a.id} value={a.id}>{areaPath(areas, a.id)}</option>)}
+          </select>
+        </label>
+      </div>
+      <ol className="edit-steps">
+        {steps.map((st, i) => (
+          <li key={st.id} className="card grid-gap">
+            <div className="row">
+              <span className="label">Paso {i + 1}{st.done ? ' · superado' : ''}</span>
+              <span className="spacer" />
+              <button type="button" className="icon" title="Subir" disabled={i === 0} onClick={() => onPlan(movePathStep(plan, st.id, -1))}>↑</button>
+              <button type="button" className="icon" title="Bajar" disabled={i === steps.length - 1} onClick={() => onPlan(movePathStep(plan, st.id, 1))}>↓</button>
+              <button type="button" className="icon danger" title="Quitar" disabled={steps.length <= 1} onClick={() => {
+                if (window.confirm(`¿Quitar el paso «${st.title}»?`)) onPlan(removePathStep(plan, st.id));
+              }}>×</button>
+            </div>
+            <input value={st.title} aria-label="Título del paso" onChange={(e) => onPlan(editPathStep(plan, st.id, { title: e.target.value }))} />
+            <textarea rows={2} value={st.detail ?? ''} placeholder="Qué es y por qué va aquí" onChange={(e) => onPlan(editPathStep(plan, st.id, { detail: e.target.value || undefined }))} />
+            <div className="row wrap">
+              <label className="field grow"><span>Lo superas cuando</span><input value={st.check ?? ''} onChange={(e) => onPlan(editPathStep(plan, st.id, { check: e.target.value || undefined }))} /></label>
+              <label className="field grow"><span>Práctica de una sesión</span><input value={st.drill ?? ''} onChange={(e) => onPlan(editPathStep(plan, st.id, { drill: e.target.value || undefined }))} /></label>
+              <label className="field xp-field"><span>XP</span><input type="number" min={10} max={50} value={st.xp ?? 15}
+                onChange={(e) => onPlan(editPathStep(plan, st.id, { xp: e.target.value === '' ? undefined : Number(e.target.value) }))}
+                onBlur={() => st.xp !== undefined && st.xp !== clampXp(st.xp) && onPlan(editPathStep(plan, st.id, { xp: clampXp(st.xp) }))} /></label>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); onPlan(addPathStep(plan, goalId, adding)); setAdding(''); }}>
+        <input className="grow" value={adding} placeholder="+ Añadir paso al final" onChange={(e) => setAdding(e.target.value)} />
+        <button type="submit" className="ghost" disabled={!adding.trim()}>Añadir</button>
+      </form>
+    </div>
+  );
+}
+
+/** La IA reparte el XP de cada paso según el esfuerzo de una sesión. Solo se envían la habilidad y los pasos. */
+function XpButton({ plan, goalId, onPlan }: { plan: Plan; goalId: string; onPlan: (p: Plan) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const ai = loadAi();
+  if (!ai.key) return null;
+  const goal = plan.goals.find((g) => g.id === goalId)!;
+  const steps = pathSteps(plan, goalId);
+  return (
+    <span className="row">
+      <button type="button" className="ghost small" disabled={busy} title="Solo se envían la habilidad y los pasos. Nada de tus notas ni del diario." onClick={async () => {
+        setBusy(true); setMsg('');
+        try { onPlan(setPathXp(plan, goalId, await generateXp(ai, xpPrompt(goal.title, steps), steps.length))); setMsg('XP actualizado'); }
+        catch (e) { setMsg((e as Error).message); } finally { setBusy(false); }
+      }}>{busy ? 'Calculando…' : 'Calcular XP con IA'}</button>
+      {msg && <span className="muted small">{msg}</span>}
+    </span>
   );
 }
 
@@ -159,7 +244,7 @@ function NewPath({ areas, onCreate, onCancel }: { areas: Area[]; onCancel: () =>
 
       {mode === 'ia' && (
         <div className="grid-gap">
-          <p className="muted small">Usa tu clave de Gemini (aistudio.google.com). Se guarda solo en este navegador. Solo se envía la habilidad y tu nivel, nada de tus notas.</p>
+          <p className="muted small">Usa tu clave de Gemini (aistudio.google.com). Se guarda solo en este navegador. Solo se envía la habilidad y tu nivel, nada de tus notas ni del diario. La IA también propone el XP de cada paso (15 es lo normal).</p>
           <div className="row wrap">
             <label className="field grow"><span>Clave API</span><input type="password" value={ai.key} placeholder="AIza…" onChange={(e) => setAi({ ...ai, key: e.target.value.trim() })} onBlur={() => saveAi(ai)} /></label>
             <label className="field"><span>Modelo</span><input value={ai.model} onChange={(e) => setAi({ ...ai, model: e.target.value.trim() })} onBlur={() => saveAi(ai)} /></label>
@@ -190,7 +275,7 @@ function NewPath({ areas, onCreate, onCancel }: { areas: Area[]; onCancel: () =>
       {draft && (
         <div className="grid-gap">
           <span className="label">Vista previa · {draft.steps.length} pasos</span>
-          <ol className="draft-steps">{draft.steps.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.check && <span className="muted small"> · {s.check}</span>}</li>)}</ol>
+          <ol className="draft-steps">{draft.steps.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.check && <span className="muted small"> · {s.check}</span>}<span className="muted small"> · {s.xp ?? 15} XP</span></li>)}</ol>
         </div>
       )}
       <div className="row">

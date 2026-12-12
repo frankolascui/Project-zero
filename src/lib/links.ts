@@ -1,0 +1,79 @@
+// Enlaces entre notas estilo Obsidian. En el HTML, un enlace interno es <a href="#nota/ID">texto</a>:
+// apunta al id, así que renombrar una nota no lo rompe. Los [[Título]] importados se convierten aquí.
+import type { Note } from '../types';
+
+export const NOTE_HREF = '#nota/';
+export const noteHref = (id: string) => `${NOTE_HREF}${encodeURIComponent(id)}`;
+
+const HREF_RE = /href="#nota\/([^"]+)"/g;
+
+/** Ids de las notas a las que enlaza este HTML (sin repetir). */
+export function linkTargets(html: string): string[] {
+  const out = new Set<string>();
+  for (const m of html.matchAll(HREF_RE)) out.add(decodeURIComponent(m[1]));
+  return [...out];
+}
+
+/** Notas que enlazan a `id`, de la más reciente a la más antigua. */
+export const backlinks = (notes: Note[], id: string): Note[] =>
+  notes.filter((n) => n.id !== id && linkTargets(n.html).includes(id)).sort((a, b) => b.updatedAt - a.updatedAt);
+
+/** Lo que va tras «[[» antes del cursor, si estás escribiendo un enlace. */
+export function wikiQuery(textBefore: string): string | null {
+  const m = /\[\[([^[\]\n]{0,80})$/.exec(textBefore);
+  return m ? m[1] : null;
+}
+
+/** Notas que encajan con lo escrito tras «[[»: primero las que empiezan así, luego las que lo contienen. */
+export function suggestNotes(notes: Note[], query: string, exclude: string | null, max = 6): Note[] {
+  const q = query.trim().toLowerCase();
+  const named = notes.filter((n) => n.id !== exclude && n.title.trim());
+  if (!q) return named.slice().sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max);
+  const starts = named.filter((n) => n.title.toLowerCase().startsWith(q));
+  const has = named.filter((n) => !n.title.toLowerCase().startsWith(q) && n.title.toLowerCase().includes(q));
+  return [...starts, ...has].slice(0, max);
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * Convierte [[Título]], [[Título|alias]] y [[Título#sección]] en enlaces internos si existe una nota con ese título
+ * (sin distinguir mayúsculas). Solo en texto: no toca etiquetas, enlaces ni código. Los que no encuentran nota se quedan.
+ */
+export function resolveWikiLinks(html: string, byTitle: Map<string, string>): string {
+  if (!html.includes('[[')) return html;
+  let skip = 0; // dentro de <a>, <code> o <pre>
+  return html.split(/(<[^>]+>)/).map((part) => {
+    if (part.startsWith('<')) {
+      const m = /^<(\/?)(a|code|pre)\b/i.exec(part);
+      if (m) skip += m[1] ? -1 : 1;
+      return part;
+    }
+    if (skip > 0) return part;
+    return part.replace(/(!?)\[\[([^[\]|#\n]+)(?:#[^[\]|\n]*)?(?:\|([^[\]\n]+))?\]\]/g, (all, bang: string, target: string, alias?: string) => {
+      if (bang) return all; // ![[adjunto]]: se queda como texto
+      const id = byTitle.get(target.trim().toLowerCase());
+      return id ? `<a href="${noteHref(id)}">${esc((alias ?? target).trim())}</a>` : all;
+    });
+  }).join('');
+}
+
+export const titleIndex = (notes: Note[]) => {
+  const m = new Map<string, string>();
+  for (const n of notes.slice().sort((a, b) => a.createdAt - b.createdAt)) {
+    const k = n.title.trim().toLowerCase();
+    if (k && !m.has(k)) m.set(k, n.id);
+  }
+  return m;
+};
+
+/** Convierte los [[ ]] de todas las notas. Devuelve solo las que cambiaron. */
+export function resolveAll(notes: Note[], now: number): Note[] {
+  const idx = titleIndex(notes);
+  const out: Note[] = [];
+  for (const n of notes) {
+    const html = resolveWikiLinks(n.html, idx);
+    if (html !== n.html) out.push({ ...n, html, updatedAt: now });
+  }
+  return out;
+}

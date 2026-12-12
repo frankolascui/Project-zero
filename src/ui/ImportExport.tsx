@@ -10,9 +10,11 @@ interface Props {
   data: Data;
   onImport: (notes: Note[]) => Promise<void>;
   onRestore: (data: Data) => Promise<void>;
+  /** Convierte los [[Título]] que quedaron como texto. Devuelve cuántas notas cambiaron. */
+  onConvertLinks: () => Promise<number>;
 }
 
-export function ImportExport({ data, onImport, onRestore }: Props) {
+export function ImportExport({ data, onImport, onRestore, onConvertLinks }: Props) {
   const [preview, setPreview] = useState<Note[] | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -51,7 +53,7 @@ export function ImportExport({ data, onImport, onRestore }: Props) {
       const dir = n.kind === 'diario' ? 'Diario' : n.kind === 'idea' ? 'Ideas' : n.folder || 'Notas';
       let path = `${dir}/${fileName(n)}`;
       for (let i = 2; files[path]; i++) path = `${dir}/${fileName(n).replace(/\.md$/, ` ${i}.md`)}`;
-      files[path] = strToU8(noteToMarkdown(n));
+      files[path] = strToU8(noteToMarkdown(n, data.notes));
     }
     download(`sss-notas-${new Date().toISOString().slice(0, 10)}.zip`, zipSync(files) as BlobPart, 'application/zip');
   };
@@ -83,7 +85,7 @@ export function ImportExport({ data, onImport, onRestore }: Props) {
 
       <div className="card">
         <h2>Importar vault de Obsidian</h2>
-        <p className="muted">Elige la carpeta del vault. Se leen los .md (sin .obsidian ni la papelera). Las notas con nombre de fecha (2026-12-09.md) entran como diario. Los [[enlaces]] se conservan como texto.</p>
+        <p className="muted">Elige la carpeta del vault. Se leen los .md (sin .obsidian ni la papelera). Las notas con nombre de fecha (2026-12-09.md) entran como diario. Los [[enlaces]] se convierten en enlaces entre notas cuando la nota existe.</p>
         <input type="file" multiple {...{ webkitdirectory: '', directory: '' }} onChange={(e) => pick(e.target.files)} />
         {preview && kinds && preview.length > 0 && (
           <div className="preview">
@@ -92,6 +94,13 @@ export function ImportExport({ data, onImport, onRestore }: Props) {
             <button type="button" className="primary" disabled={busy} onClick={doImport}>{busy ? 'Importando…' : `Importar ${preview.length} notas`}</button>
           </div>
         )}
+        <div className="row">
+          <button type="button" className="ghost" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try { const n = await onConvertLinks(); setMsg(n ? `Enlaces convertidos en ${n} notas.` : 'No hay [[enlaces]] pendientes de convertir.'); }
+            catch (e) { setMsg(`Error: ${(e as Error).message}`); } finally { setBusy(false); }
+          }}>Convertir [[enlaces]] de notas ya importadas</button>
+        </div>
       </div>
 
       <div className="card">

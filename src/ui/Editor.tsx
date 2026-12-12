@@ -1,5 +1,5 @@
 // Editor de una nota, estilo documento: título, cuerpo con formato, etiquetas y ámbitos. Guarda solo mientras escribes.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extension-placeholder';
@@ -10,6 +10,8 @@ import { KIND_LABEL, parseTags } from '../lib/notes';
 import { areaPath, flatten } from '../lib/areas';
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
+import { backlinks, NOTE_HREF, noteHref, suggestNotes, wikiQuery } from '../lib/links';
+import { useNoteLinks } from './NoteLinks';
 
 interface Props {
   note: Note;
@@ -27,6 +29,23 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
   const [tagText, setTagText] = useState(note.tags.join(', '));
   useEffect(() => setTagText(note.tags.join(', ')), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const links = useNoteLinks();
+  const linksRef = useRef(links);
+  linksRef.current = links;
+  // «[[»: qué se está buscando, dónde empieza y qué opción está marcada.
+  type Wiki = { query: string; from: number; to: number; left: number; top: number; sel: number };
+  const [wiki, setWiki] = useState<Wiki | null>(null);
+  const wikiRef = useRef<Wiki | null>(null);
+  wikiRef.current = wiki;
+  const options = () => {
+    const w = wikiRef.current, l = linksRef.current;
+    if (!w || !l) return [] as { id: string | null; title: string }[];
+    const found = suggestNotes(l.notes, w.query, latest.current.id).map((n) => ({ id: n.id as string | null, title: n.title }));
+    const q = w.query.trim();
+    const exact = l.notes.some((n) => n.title.trim().toLowerCase() === q.toLowerCase());
+    return q && !exact ? [...found, { id: null, title: q }] : found;
+  };
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
@@ -35,8 +54,54 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
       Placeholder.configure({ placeholder: note.kind === 'diario' ? '¿Qué ha pasado hoy? ¿Qué piensas, qué sientes, qué has aprendido?' : 'Escribe…' }),
     ],
     content: note.html,
-    onUpdate: ({ editor: e }) => emit.current({ ...latest.current, html: e.getHTML(), updatedAt: Date.now() }),
+    onUpdate: ({ editor: e }) => { emit.current({ ...latest.current, html: e.getHTML(), updatedAt: Date.now() }); checkWiki(e); },
+    onSelectionUpdate: ({ editor: e }) => checkWiki(e),
+    editorProps: {
+      handleKeyDown: (_view, ev) => {
+        const w = wikiRef.current;
+        if (!w) return false;
+        const n = options().length;
+        if (ev.key === 'ArrowDown') { setWiki({ ...w, sel: (w.sel + 1) % Math.max(1, n) }); return true; }
+        if (ev.key === 'ArrowUp') { setWiki({ ...w, sel: (w.sel - 1 + n) % Math.max(1, n) }); return true; }
+        if (ev.key === 'Escape') { setWiki(null); return true; }
+        if ((ev.key === 'Enter' || ev.key === 'Tab') && n) { pickRef.current(options()[w.sel] ?? options()[0]); return true; }
+        return false;
+      },
+    },
   }, [note.id]);
+
+  function checkWiki(e: NonNullable<typeof editor>) {
+    if (!linksRef.current) return;
+    const { $from, empty } = e.state.selection;
+    if (!empty) { setWiki(null); return; }
+    const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc');
+    const q = wikiQuery(before);
+    if (q === null) { if (wikiRef.current) setWiki(null); return; }
+    const pos = $from.pos;
+    const c = e.view.coordsAtPos(pos);
+    const box = (e.view.dom.closest('.doc') as HTMLElement | null)?.getBoundingClientRect();
+    setWiki({ query: q, from: pos - q.length - 2, to: pos, left: c.left - (box?.left ?? 0), top: c.bottom - (box?.top ?? 0) + 4, sel: wikiRef.current?.query === q ? wikiRef.current.sel : 0 });
+  }
+
+  const pickRef = useRef<(o: { id: string | null; title: string }) => void>(() => {});
+  pickRef.current = (o) => {
+    const w = wikiRef.current, l = linksRef.current;
+    if (!w || !l || !editor) return;
+    const id = o.id ?? l.create(o.title);
+    editor.chain().focus().deleteRange({ from: w.from, to: w.to })
+      .insertContent([{ type: 'text', text: o.title, marks: [{ type: 'link', attrs: { href: noteHref(id) } }] }, { type: 'text', text: ' ' }])
+      .unsetMark('link').run();
+    setWiki(null);
+  };
+
+  const onDocClick = (ev: MouseEvent) => {
+    const a = (ev.target as HTMLElement).closest('a');
+    const href = a?.getAttribute('href') ?? '';
+    if (!href.startsWith(NOTE_HREF) || !links) return;
+    ev.preventDefault();
+    links.open(decodeURIComponent(href.slice(NOTE_HREF.length)));
+  };
+  const incoming = links ? backlinks(links.notes, note.id) : [];
 
   const s = useEditorState({
     editor,
@@ -51,7 +116,7 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
   const setLink = () => {
     if (!editor) return;
     const prev = editor.getAttributes('link').href as string | undefined;
-    const url = window.prompt('Enlace (vacío para quitarlo)', prev ?? 'https://');
+    const url = window.prompt('Enlace (vacío para quitarlo). Para enlazar otra nota escribe [[ en el texto.', prev ?? 'https://');
     if (url === null) return;
     if (url.trim() === '') editor.chain().focus().unsetLink().run();
     else editor.chain().focus().setLink({ href: url.trim() }).run();
@@ -69,7 +134,7 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
         {note.folder && <span className="muted">{note.folder}</span>}
         <span className="muted">Editada {new Date(note.updatedAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}</span>
         <span className="spacer" />
-        <button type="button" className="ghost" onClick={() => download(fileName(note), noteToMarkdown(note), 'text/markdown')}>Exportar .md</button>
+        <button type="button" className="ghost" onClick={() => download(fileName(note), noteToMarkdown(note, links?.notes ?? []), 'text/markdown')}>Exportar .md</button>
         <button type="button" className="ghost danger" onClick={() => onDelete(note)}>Borrar</button>
       </div>
       <input className="doc-title" value={note.title} placeholder="Título" onChange={(e) => patch({ title: e.target.value })} />
@@ -86,7 +151,34 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
           {btn('↗', s?.link, setLink, 'Enlace')}
         </div>
       )}
-      <EditorContent editor={editor} className="doc-body" />
+      <div className="doc-body-wrap" onClick={onDocClick}>
+        <EditorContent editor={editor} className="doc-body" />
+      </div>
+      {wiki && options().length > 0 && (
+        <ul className="wiki-pop" style={{ left: wiki.left, top: wiki.top }} role="listbox">
+          {options().map((o, i) => (
+            <li key={o.id ?? 'nueva'} role="option" aria-selected={i === wiki.sel}>
+              <button type="button" className={i === wiki.sel ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); pickRef.current(o); }}>
+                {o.id ? o.title : <>Crear nota «{o.title}»</>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {links && (
+        <div className="backlinks">
+          <div className="row">
+            <p className="label">Enlazan aquí · {incoming.length}</p>
+            <span className="spacer" />
+            <button type="button" className="ghost small" onClick={() => links.graph(note.id)}>Ver grafo local</button>
+          </div>
+          {incoming.length > 0 && (
+            <div className="chips">
+              {incoming.map((n) => <button type="button" key={n.id} className="chip" onClick={() => links.open(n.id)}>{n.title || 'Sin título'}</button>)}
+            </div>
+          )}
+        </div>
+      )}
       <footer className="doc-foot">
         <label className="field">
           <span>Etiquetas</span>

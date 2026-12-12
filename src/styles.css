@@ -275,3 +275,34 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .prompt-box { white-space: pre-wrap; font-size: 12px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; margin: 0; max-height: 160px; overflow: auto; }
 .draft-steps { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 @media (max-width: 860px) { .path-body { grid-template-columns: 1fr; } .path-step { position: static; } }
+
+/* Datos de Excelsior (solo lectura) */
+.ex-stats { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 10px; }
+.ex-stats b { font-size: 1.4em; margin-right: 4px; }
+.ex-top3 { list-style: none; padding: 0; margin: 4px 0 10px; display: grid; gap: 4px; }
+.ex-top3 li.done { opacity: .55; text-decoration: line-through; }
+.day-close { border-left: 2px solid var(--accent); padding: 4px 0 4px 12px; margin: 0 0 12px; }
+.day-close p { margin: 2px 0; }
+
+/* Enlaces entre notas [[ ]] */
+.doc { position: relative; }
+.doc-body a[href^="#nota/"] { color: var(--accent); text-decoration: none; border-bottom: 1px dashed currentColor; cursor: pointer; }
+.wiki-pop { position: absolute; z-index: 20; list-style: none; margin: 0; padding: 4px; min-width: 220px; max-width: 320px;
+  background: var(--panel-solid); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.4); }
+.wiki-pop button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 6px; color: inherit; }
+.wiki-pop button.on, .wiki-pop button:hover { background: var(--accent-dim); }
+.backlinks { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* Grafo */
+.graph-page { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: 20px 24px 16px; box-sizing: border-box; gap: 12px; }
+.graph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.graph-bar h1 { margin: 0 8px 0 0; font-size: 22px; }
+.graph-bar select { width: auto; }
+.graph-wrap { position: relative; flex: 1; min-height: 300px; border: 1px solid var(--line); border-radius: var(--card); overflow: hidden; background: radial-gradient(circle at 50% 40%, rgba(45,212,191,.05), transparent 60%); }
+.graph-wrap canvas { display: block; touch-action: none; cursor: grab; }
+.graph-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.dot-k { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+@media (max-width: 860px) { .graph-page { height: calc(100dvh - 76px); padding: 16px 12px 12px; } }
+.edit-steps { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }
+.xp-field { width: 90px; }
+.path-edit .grow { flex: 1; min-width: 160px; }

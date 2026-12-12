@@ -1,5 +1,5 @@
 // Lista + documento: a la izquierda buscas y eliges, a la derecha escribes.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { Area, Note, NoteKind } from '../types';
 import { KIND_LABEL, excerpt, folders, searchNotes, sortNotes } from '../lib/notes';
 import { areaPath } from '../lib/areas';
@@ -18,6 +18,8 @@ interface Props {
   onChange: (n: Note) => void;
   onDelete: (n: Note) => void;
   onClearArea: () => void;
+  /** Encima del editor (p. ej. el cierre del día de Excelsior en una entrada de diario). */
+  aboveEditor?: (n: Note) => ReactNode;
 }
 
 export function NotesView(p: Props) {
@@ -64,7 +66,7 @@ export function NotesView(p: Props) {
       </aside>
       <div className="pane">
         {p.selected
-          ? <Editor key={p.selected.id} note={p.selected} areas={p.areas} onChange={p.onChange} onDelete={p.onDelete} />
+          ? <>{p.aboveEditor?.(p.selected)}<Editor key={p.selected.id} note={p.selected} areas={p.areas} onChange={p.onChange} onDelete={p.onDelete} /></>
           : <div className="empty"><p className="muted">Elige una nota o crea una nueva.</p></div>}
       </div>
     </section>

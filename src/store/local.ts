@@ -1,5 +1,5 @@
 // Modo local: todo en IndexedDB de este navegador (aguanta un vault entero; localStorage se queda en ~5 MB).
-import type { Area, Data, Note, Plan } from '../types';
+import type { Area, Data, Note, Plan, Practice } from '../types';
 import { EMPTY_PLAN } from '../lib/plan';
 import { DEFAULT_AREAS } from '../lib/areas';
 import type { Store } from './types';
@@ -60,6 +60,20 @@ export function localStore(): Store {
     },
     async savePlan(plan) {
       await put('plan', plan);
+    },
+    async listPractices(from, to) {
+      return ((await get<Practice[]>('practices')) ?? []).filter((p) => p.day >= from && p.day <= to);
+    },
+    async putPractice(p) {
+      const all = (await get<Practice[]>('practices')) ?? [];
+      const old = all.find((x) => x.id === p.id);
+      await put('practices', [...all.filter((x) => x.id !== p.id), { ...p, doneAt: old?.doneAt ?? p.doneAt }]);
+    },
+    async deletePractice(id) {
+      await put('practices', ((await get<Practice[]>('practices')) ?? []).filter((x) => x.id !== id));
+    },
+    async setPracticeDone(id, doneAt) {
+      await put('practices', ((await get<Practice[]>('practices')) ?? []).map((x) => (x.id === id ? { ...x, doneAt } : x)));
     },
   };
 }
