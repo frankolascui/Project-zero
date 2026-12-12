@@ -5,6 +5,8 @@ import type { Note } from '../types';
 export interface NoteLinksApi {
   notes: Note[];
   open: (id: string) => void;
+  /** Abre el grafo local de esta nota. */
+  graph: (id: string) => void;
   /** Crea una nota vacía con ese título (sin abrirla) y devuelve su id. */
   create: (title: string) => string;
 }

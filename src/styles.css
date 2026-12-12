@@ -292,3 +292,14 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .wiki-pop button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 6px; color: inherit; }
 .wiki-pop button.on, .wiki-pop button:hover { background: var(--accent-dim); }
 .backlinks { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* Grafo */
+.graph-page { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding: 20px 24px 16px; box-sizing: border-box; gap: 12px; }
+.graph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.graph-bar h1 { margin: 0 8px 0 0; font-size: 22px; }
+.graph-bar select { width: auto; }
+.graph-wrap { position: relative; flex: 1; min-height: 300px; border: 1px solid var(--line); border-radius: var(--card); overflow: hidden; background: radial-gradient(circle at 50% 40%, rgba(45,212,191,.05), transparent 60%); }
+.graph-wrap canvas { display: block; touch-action: none; cursor: grab; }
+.graph-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.dot-k { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+@media (max-width: 860px) { .graph-page { height: calc(100dvh - 76px); padding: 16px 12px 12px; } }

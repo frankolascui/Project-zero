@@ -165,12 +165,18 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
           ))}
         </ul>
       )}
-      {incoming.length > 0 && (
+      {links && (
         <div className="backlinks">
-          <p className="label">Enlazan aquí · {incoming.length}</p>
-          <div className="chips">
-            {incoming.map((n) => <button type="button" key={n.id} className="chip" onClick={() => links!.open(n.id)}>{n.title || 'Sin título'}</button>)}
+          <div className="row">
+            <p className="label">Enlazan aquí · {incoming.length}</p>
+            <span className="spacer" />
+            <button type="button" className="ghost small" onClick={() => links.graph(note.id)}>Ver grafo local</button>
           </div>
+          {incoming.length > 0 && (
+            <div className="chips">
+              {incoming.map((n) => <button type="button" key={n.id} className="chip" onClick={() => links.open(n.id)}>{n.title || 'Sin título'}</button>)}
+            </div>
+          )}
         </div>
       )}
       <footer className="doc-foot">

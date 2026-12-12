@@ -13,6 +13,8 @@ import { excelsiorDay } from './lib/excelsior';
 import { DayCloseBox } from './ui/ExcelsiorBits';
 import { NoteLinksCtx, type NoteLinksApi } from './ui/NoteLinks';
 import { resolveAll } from './lib/links';
+import { GraphView } from './ui/Graph';
+import { DEFAULT_GRAPH, type GraphOptions } from './lib/graph';
 import { conflictCopy, PlanConflict } from './lib/sync';
 import { dayKey } from './lib/ids';
 import { Dashboard } from './ui/Dashboard';
@@ -25,7 +27,7 @@ import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 
-type View = 'hoy' | 'base' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'datos';
+type View = 'hoy' | 'base' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'grafo' | 'datos';
 const NAV: { id: View; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
   { id: 'base', label: 'Base' },
@@ -34,6 +36,7 @@ const NAV: { id: View; label: string }[] = [
   { id: 'diario', label: 'Diario' },
   { id: 'notas', label: 'Notas' },
   { id: 'ideas', label: 'Ideas' },
+  { id: 'grafo', label: 'Grafo' },
   { id: 'datos', label: 'Importar / exportar' },
 ];
 const LOCAL_FLAG = 'sss:local';
@@ -51,6 +54,7 @@ export function App() {
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
   const [practices, setPractices] = useState<Practice[]>([]);
+  const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
   /** Partida de Excelsior de esta cuenta, tal cual (solo lectura, solo en memoria). */
   const [exState, setExState] = useState<unknown>(null);
   const exRead = useRef(0);
@@ -244,6 +248,7 @@ export function App() {
       setView(n.kind === 'diario' ? 'diario' : n.kind === 'idea' ? 'ideas' : 'notas');
       setAreaFilter(null); setDraft(null); setSelectedId(n.id);
     },
+    graph: (id) => { setGraphOpts((o) => ({ ...o, focus: id, tag: '' })); setView('grafo'); },
     create: (title) => {
       const n = newNote('nota', Date.now(), { title: title.trim() });
       setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
@@ -309,7 +314,7 @@ export function App() {
       <nav className="side">
         {NAV.map((n, i) => (
           <span key={n.id} style={{ display: 'contents' }}>
-            {(i === 4 || i === 7) && <span className="rail-sep" />}
+            {(i === 4 || i === 8) && <span className="rail-sep" />}
             <button type="button" data-label={n.label} aria-label={n.label} className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}><Icon name={n.id} /></button>
           </span>
         ))}
@@ -339,6 +344,8 @@ export function App() {
         ) : view === 'arbol' ? (
           <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
+        ) : view === 'grafo' ? (
+          <GraphView notes={data.notes} areas={data.areas} plan={data.plan} options={graphOpts} onOptions={setGraphOpts} onOpen={linkApi.open} />
         ) : view === 'datos' ? (
           <ImportExport data={data}
             onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...data.notes]); }}
