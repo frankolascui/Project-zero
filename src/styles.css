@@ -344,3 +344,9 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .skill-text strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 700px) { .branch-paths { grid-template-columns: 1fr; } }
 .branch-head button { white-space: nowrap; }
+
+/* Terminar SSS · tarea 4: lección del paso */
+.lesson-block { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.lesson-block p { margin: 0; }
+.step-notes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.step-notes .icon { padding: 0 8px; }

@@ -250,14 +250,14 @@ export function App() {
   const linkApi: NoteLinksApi = {
     notes: data.notes,
     open: (id) => {
-      const n = data.notes.find((x) => x.id === id);
+      const n = data.notes.find((x) => x.id === id) ?? pending.current.get(id);
       if (!n) { setStatus('Esa nota ya no existe.'); return; }
       setView('notas'); setKindFilter(null);
       setAreaFilter(null); setDraft(null); setSelectedId(n.id);
     },
     graph: (id) => { setGraphOpts((o) => ({ ...o, focus: id, tag: '' })); setView('grafo'); },
-    create: (title) => {
-      const n = newNote('nota', Date.now(), { title: title.trim() });
+    create: (title, patch) => {
+      const n = newNote('nota', Date.now(), { ...patch, title: title.trim() });
       setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
       pending.current.set(n.id, n);
       if (timer.current) clearTimeout(timer.current);

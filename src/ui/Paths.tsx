@@ -2,6 +2,7 @@
 // solo se abre el siguiente cuando superas el actual. La IA (opcional) solo propone los pasos.
 import { useState } from 'react';
 import { clampXp } from '../lib/practice';
+import { useNoteLinks } from './NoteLinks';
 import type { Area, Plan, Practice } from '../types';
 import { isPlanned, practicesOn, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
@@ -10,7 +11,7 @@ import { addDays } from '../lib/plan';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
   saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps,
-  addPathStep, editPathStep, treeBranches, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
+  addPathStep, editPathStep, treeBranches, addStepNote, removeStepNote, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
 } from '../lib/paths';
 
 interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
@@ -81,6 +82,36 @@ export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath
   );
 }
 
+/** Tus notas del paso: lo que aprendes, dudas, vídeos. Quedan enlazadas al camino y salen en el grafo. */
+function StepNotes({ plan, onPlan, goalTitle, areaId, stepId, stepTitle }: { plan: Plan; onPlan: (p: Plan) => void; goalTitle: string; areaId: string | null; stepId: string; stepTitle: string }) {
+  const links = useNoteLinks();
+  if (!links) return null;
+  const ids = plan.steps.find((x) => x.id === stepId)?.notes ?? [];
+  const notes = ids.map((id) => links.notes.find((n) => n.id === id)).filter((n): n is NonNullable<typeof n> => !!n);
+  return (
+    <div className="lesson-block step-notes">
+      <span className="label">Tus notas del paso</span>
+      {notes.length === 0 && <p className="muted small">Apunta aquí lo que aprendes, dudas o vídeos útiles.</p>}
+      {notes.length > 0 && (
+        <ul>
+          {notes.map((n) => (
+            <li key={n.id} className="row">
+              <button type="button" className="link" onClick={() => links.open(n.id)}>{n.title || 'Sin título'}</button>
+              <span className="spacer" />
+              <button type="button" className="icon" title="Quitar del paso (la nota no se borra)" onClick={() => onPlan(removeStepNote(plan, stepId, n.id))}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="row"><button type="button" className="ghost small" onClick={() => {
+        const id = links.create(`${goalTitle} · ${stepTitle}`, { areaIds: areaId ? [areaId] : [], tags: ['camino'] });
+        onPlan(addStepNote(plan, stepId, id));
+        links.open(id);
+      }}>+ Nota del paso</button></div>
+    </div>
+  );
+}
+
 function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, onDeletePath }: PracticeProps & { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
   const goal = plan.goals.find((g) => g.id === goalId)!;
   const states = pathState(plan, goalId);
@@ -129,9 +160,11 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
           <aside className="card path-step">
             <span className="label">Paso {chosen.step.order + 1} de {states.length} · {chosen.state === 'hecho' ? 'Superado' : chosen.state === 'actual' ? 'Ahora' : 'Bloqueado'}</span>
             <h2 className="path-step-title">{chosen.step.title}</h2>
-            {chosen.step.detail && <p>{chosen.step.detail}</p>}
-            {chosen.step.check && <p><span className="muted">Lo superas cuando: </span>{chosen.step.check}</p>}
-            {chosen.step.drill && <p><span className="muted">Práctica: </span>{chosen.step.drill}</p>}
+            {!chosen.step.detail && !chosen.step.check && !chosen.step.drill && <p className="muted small">Este paso aún no tiene explicación. Añádela en «Editar camino».</p>}
+            {chosen.step.detail && <div className="lesson-block"><span className="label">Qué es</span><p>{chosen.step.detail}</p></div>}
+            {chosen.step.check && <div className="lesson-block"><span className="label">Lo superas cuando</span><p>{chosen.step.check}</p></div>}
+            {chosen.step.drill && <div className="lesson-block"><span className="label">Práctica de una sesión</span><p>{chosen.step.drill}</p></div>}
+            <StepNotes plan={plan} onPlan={onPlan} goalTitle={goal.title} areaId={goal.areaId ?? null} stepId={chosen.step.id} stepTitle={chosen.step.title} />
             <p className="muted small">{chosen.step.xp ?? 15} XP en Excelsior por práctica · practicado {timesPracticed(practices, chosen.step.id)} {timesPracticed(practices, chosen.step.id) === 1 ? 'vez' : 'veces'}</p>
             {chosen.state === 'actual' && (
               <div className="row wrap">

@@ -60,6 +60,8 @@ export interface Step {
   detail?: string; check?: string; drill?: string; doneAt?: number;
   /** XP que da en Excelsior practicar este paso. Sin valor = 15. La IA puede proponer otro al crear el camino. */
   xp?: number;
+  /** Notas que escribiste sobre este paso (ids). Salen en la lección del paso y en el grafo. */
+  notes?: string[];
 }
 
 /**

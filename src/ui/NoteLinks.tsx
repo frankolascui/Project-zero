@@ -8,7 +8,7 @@ export interface NoteLinksApi {
   /** Abre el grafo local de esta nota. */
   graph: (id: string) => void;
   /** Crea una nota vacía con ese título (sin abrirla) y devuelve su id. */
-  create: (title: string) => string;
+  create: (title: string, patch?: Partial<Note>) => string;
 }
 
 export const NoteLinksCtx = createContext<NoteLinksApi | null>(null);

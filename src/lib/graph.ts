@@ -57,6 +57,9 @@ export function buildGraph(notes: Note[], areas: Area[], plan: Plan, o: GraphOpt
     }
     for (const g of paths) { nodes.push({ id: `c:${g.id}`, label: g.title, kind: 'camino', degree: 0 }); add(`c:${g.id}`, `a:${g.areaId}`, 'ambito'); }
     for (const n of shown) for (const a of n.areaIds) if (used.has(a)) add(n.id, `a:${a}`, 'ambito');
+    // notas escritas en la lección de un paso: cuelgan de su camino
+    const pathIds = new Set(paths.map((g) => g.id));
+    for (const st of plan.steps) if (pathIds.has(st.goalId)) for (const id of st.notes ?? []) if (ids.has(id)) add(id, `c:${st.goalId}`, 'ambito');
   }
 
   let graph: Graph = { nodes, links };
