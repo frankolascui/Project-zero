@@ -3,8 +3,9 @@
 // Solo se desbloquea el siguiente cuando superas el actual. La IA, si la usas, solo propone el JSON de pasos.
 import type { Goal, Plan, Step } from '../types';
 import { uid } from './ids';
+import { clampXp, MAX_XP, MIN_XP } from './practice';
 
-export interface PathStepDraft { title: string; detail: string; check: string; drill: string }
+export interface PathStepDraft { title: string; detail: string; check: string; drill: string; xp?: number }
 export interface PathDraft { skill: string; steps: PathStepDraft[] }
 export type StepState = 'hecho' | 'actual' | 'bloqueado';
 
@@ -17,14 +18,45 @@ export function pathPrompt(skill: string, level: string): string {
     `Diseña una progresión para aprender esta habilidad: "${skill.trim()}".`,
     level.trim() ? `Nivel actual de la persona: ${level.trim()}.` : 'Asume que empieza desde cero.',
     `Divide el aprendizaje en entre 5 y 12 pasos encadenados, del más fácil al objetivo final. Cada paso debe ser un requisito real del siguiente y el último paso es la habilidad completa.`,
-    'Para cada paso da: title (corto), detail (qué es y por qué va aquí, 1-2 frases), check (criterio observable para darlo por superado, p. ej. "5 repeticiones limpias seguidas") y drill (qué practicar en una sesión, concreto y con cantidades).',
+    'Para cada paso da: title (corto), detail (qué es y por qué va aquí, 1-2 frases), check (criterio observable para darlo por superado, p. ej. "5 repeticiones limpias seguidas"), drill (qué practicar en una sesión, concreto y con cantidades) y xp.',
+    XP_RULE,
     'Prioriza la seguridad: incluye progresiones y ayudas antes de lo arriesgado.',
     'Responde SOLO con JSON válido, sin texto alrededor, en español, con esta forma exacta:',
-    '{"skill":"...","steps":[{"title":"...","detail":"...","check":"...","drill":"..."}]}',
+    '{"skill":"...","steps":[{"title":"...","detail":"...","check":"...","drill":"...","xp":15}]}',
   ].join('\n');
 }
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/** Regla de XP para la IA. 15 es lo normal (decisión de Nicolas); sube con el esfuerzo de UNA sesión de práctica. */
+const XP_RULE = `xp: número entero entre ${MIN_XP} y ${MAX_XP} con el esfuerzo de UNA sesión de la práctica (no del paso entero): 10-15 sesión corta o fácil (15 es lo normal), 20-30 sesión exigente o larga, 35-${MAX_XP} solo para sesiones muy duras.`;
+
+/** Texto para que la IA ponga XP a los pasos de un camino ya creado. Solo lleva la habilidad y los títulos y prácticas de los pasos. */
+export function xpPrompt(skill: string, steps: { title: string; drill?: string }[]): string {
+  return [
+    `Estos son los pasos de una progresión para aprender "${skill.trim()}".`,
+    XP_RULE,
+    ...steps.map((s, i) => `${i + 1}. ${s.title}${s.drill ? ` (práctica: ${s.drill})` : ''}`),
+    `Responde SOLO con JSON válido, sin texto alrededor: {"xp":[${steps.map(() => 15).join(',')}]} con exactamente ${steps.length} números, en el mismo orden.`,
+  ].join('\n');
+}
+
+/** Lee la respuesta de xpPrompt. */
+export function parseXp(text: string, n: number): number[] {
+  const start = text.indexOf('{'), end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('La respuesta no contiene JSON.');
+  let raw: unknown;
+  try { raw = JSON.parse(text.slice(start, end + 1)); } catch { throw new Error('El JSON de la respuesta no es válido.'); }
+  const xs = (raw as { xp?: unknown }).xp;
+  if (!Array.isArray(xs) || xs.length !== n) throw new Error(`Hacían falta ${n} valores de XP.`);
+  return xs.map(clampXp);
+}
+
+/** Pone el XP a los pasos de un camino, en su orden. */
+export function setPathXp(p: Plan, goalId: string, xp: number[]): Plan {
+  const ids = pathSteps(p, goalId).map((s) => s.id);
+  return { ...p, steps: p.steps.map((s) => { const i = ids.indexOf(s.id); return i >= 0 && i < xp.length ? { ...s, xp: xp[i] } : s; }) };
+}
 
 /** Lee la respuesta de la IA (acepta ```json … ``` y texto alrededor). Lanza un Error con un mensaje claro si no sirve. */
 export function parsePath(text: string): PathDraft {
@@ -35,7 +67,7 @@ export function parsePath(text: string): PathDraft {
   const o = raw as { skill?: unknown; steps?: unknown };
   if (!Array.isArray(o.steps)) throw new Error('Falta la lista "steps".');
   const steps = o.steps
-    .map((s) => { const x = (s ?? {}) as Record<string, unknown>; return { title: str(x.title), detail: str(x.detail), check: str(x.check), drill: str(x.drill) }; })
+    .map((s) => { const x = (s ?? {}) as Record<string, unknown>; return { title: str(x.title), detail: str(x.detail), check: str(x.check), drill: str(x.drill), xp: x.xp === undefined ? undefined : clampXp(x.xp) }; })
     .filter((s) => s.title);
   if (steps.length < MIN_STEPS) throw new Error(`Hacen falta al menos ${MIN_STEPS} pasos con título.`);
   if (steps.length > MAX_STEPS) throw new Error(`Demasiados pasos (${steps.length}); máximo ${MAX_STEPS}.`);
@@ -52,7 +84,7 @@ export function parseLines(text: string): PathStepDraft[] {
 
 export function createPath(p: Plan, d: { title: string; areaId: string | null; why: string; deadline: string; steps: PathStepDraft[] }, now: number): { plan: Plan; goal: Goal } {
   const goal: Goal = { id: uid(), title: d.title.trim(), areaId: d.areaId, why: d.why.trim(), deadline: d.deadline, status: 'activa', createdAt: now, path: true };
-  const steps: Step[] = d.steps.map((s, i) => ({ id: uid(), goalId: goal.id, title: s.title, due: '', done: false, order: i, detail: s.detail || undefined, check: s.check || undefined, drill: s.drill || undefined }));
+  const steps: Step[] = d.steps.map((s, i) => ({ id: uid(), goalId: goal.id, title: s.title, due: '', done: false, order: i, detail: s.detail || undefined, check: s.check || undefined, drill: s.drill || undefined, xp: s.xp }));
   return { plan: { ...p, goals: [...p.goals, goal], steps: [...p.steps, ...steps] }, goal };
 }
 
@@ -104,6 +136,14 @@ export function loadAi(): AiConfig {
 export const saveAi = (c: AiConfig) => localStorage.setItem(KEY, JSON.stringify(c));
 
 export async function generatePath(cfg: AiConfig, prompt: string): Promise<PathDraft> {
+  return parsePath(await askGemini(cfg, prompt));
+}
+
+export async function generateXp(cfg: AiConfig, prompt: string, n: number): Promise<number[]> {
+  return parseXp(await askGemini(cfg, prompt), n);
+}
+
+async function askGemini(cfg: AiConfig, prompt: string): Promise<string> {
   if (!cfg.key) throw new Error('Falta la clave de la API.');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
   const res = await fetch(url, {
@@ -113,6 +153,5 @@ export async function generatePath(cfg: AiConfig, prompt: string): Promise<PathD
   });
   const body = await res.json().catch(() => null) as { error?: { message?: string }; candidates?: { content?: { parts?: { text?: string }[] } }[] } | null;
   if (!res.ok) throw new Error(`La API respondió ${res.status}: ${body?.error?.message ?? 'error desconocido'}`);
-  const text = body?.candidates?.[0]?.content?.parts?.map((x) => x.text ?? '').join('') ?? '';
-  return parsePath(text);
+  return body?.candidates?.[0]?.content?.parts?.map((x) => x.text ?? '').join('') ?? '';
 }

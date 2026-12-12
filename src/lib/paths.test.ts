@@ -37,3 +37,26 @@ describe('caminos', () => {
   });
 
 });
+
+describe('XP de los pasos', () => {
+  it('lee el xp de la IA y lo deja entre 10 y 50', async () => {
+    const { parsePath } = await import('./paths');
+    const d = parsePath('{"skill":"x","steps":[{"title":"a","xp":5},{"title":"b","xp":25},{"title":"c"}]}');
+    expect(d.steps.map((s) => s.xp)).toEqual([10, 25, undefined]);
+  });
+  it('xpPrompt solo lleva habilidad y pasos; parseXp exige uno por paso', async () => {
+    const { xpPrompt, parseXp } = await import('./paths');
+    const t = xpPrompt('Backflip', [{ title: 'Salto', drill: '3x10' }, { title: 'Tuck' }]);
+    expect(t).toContain('1. Salto (práctica: 3x10)');
+    expect(t).toContain('2. Tuck');
+    expect(parseXp('```json\n{"xp":[12,40]}\n```', 2)).toEqual([12, 40]);
+    expect(() => parseXp('{"xp":[12]}', 2)).toThrow();
+  });
+  it('setPathXp pone el xp en orden y createPath lo guarda', async () => {
+    const { createPath, setPathXp, pathSteps } = await import('./paths');
+    const { EMPTY_PLAN } = await import('./plan');
+    const { plan, goal } = createPath(EMPTY_PLAN, { title: 'B', areaId: null, why: '', deadline: '', steps: [{ title: 'a', detail: '', check: '', drill: '', xp: 30 }, { title: 'b', detail: '', check: '', drill: '' }] }, 1);
+    expect(pathSteps(plan, goal.id).map((s) => s.xp)).toEqual([30, undefined]);
+    expect(pathSteps(setPathXp(plan, goal.id, [11, 22]), goal.id).map((s) => s.xp)).toEqual([11, 22]);
+  });
+});

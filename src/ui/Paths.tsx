@@ -8,7 +8,7 @@ import { dayKey } from '../lib/ids';
 import { addDays } from '../lib/plan';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
-  saveAi, undoStep, type PathDraft, type PathStepDraft,
+  saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps, type PathDraft, type PathStepDraft,
 } from '../lib/paths';
 
 interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
@@ -78,6 +78,7 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
         <span className="label">{goal.areaId ? areaPath(areas, goal.areaId) : 'Sin ámbito'}</span>
         <h1>{goal.title}</h1>
         <span className="muted">{pr.done}/{pr.total} pasos{goal.status === 'cumplida' ? ' · Completado' : ''}</span>
+        <XpButton plan={plan} goalId={goalId} onPlan={onPlan} />
       </header>
       <div className="path-body">
         <ol className="path-map">
@@ -125,6 +126,26 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
   );
 }
 
+/** La IA reparte el XP de cada paso según el esfuerzo de una sesión. Solo se envían la habilidad y los pasos. */
+function XpButton({ plan, goalId, onPlan }: { plan: Plan; goalId: string; onPlan: (p: Plan) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const ai = loadAi();
+  if (!ai.key) return null;
+  const goal = plan.goals.find((g) => g.id === goalId)!;
+  const steps = pathSteps(plan, goalId);
+  return (
+    <span className="row">
+      <button type="button" className="ghost small" disabled={busy} title="Solo se envían la habilidad y los pasos. Nada de tus notas ni del diario." onClick={async () => {
+        setBusy(true); setMsg('');
+        try { onPlan(setPathXp(plan, goalId, await generateXp(ai, xpPrompt(goal.title, steps), steps.length))); setMsg('XP actualizado'); }
+        catch (e) { setMsg((e as Error).message); } finally { setBusy(false); }
+      }}>{busy ? 'Calculando…' : 'Calcular XP con IA'}</button>
+      {msg && <span className="muted small">{msg}</span>}
+    </span>
+  );
+}
+
 type Mode = 'ia' | 'pegar' | 'mano';
 
 function NewPath({ areas, onCreate, onCancel }: { areas: Area[]; onCancel: () => void; onCreate: (d: { title: string; areaId: string | null; why: string; deadline: string; steps: PathStepDraft[] }) => void }) {
@@ -165,7 +186,7 @@ function NewPath({ areas, onCreate, onCancel }: { areas: Area[]; onCancel: () =>
 
       {mode === 'ia' && (
         <div className="grid-gap">
-          <p className="muted small">Usa tu clave de Gemini (aistudio.google.com). Se guarda solo en este navegador. Solo se envía la habilidad y tu nivel, nada de tus notas.</p>
+          <p className="muted small">Usa tu clave de Gemini (aistudio.google.com). Se guarda solo en este navegador. Solo se envía la habilidad y tu nivel, nada de tus notas ni del diario. La IA también propone el XP de cada paso (15 es lo normal).</p>
           <div className="row wrap">
             <label className="field grow"><span>Clave API</span><input type="password" value={ai.key} placeholder="AIza…" onChange={(e) => setAi({ ...ai, key: e.target.value.trim() })} onBlur={() => saveAi(ai)} /></label>
             <label className="field"><span>Modelo</span><input value={ai.model} onChange={(e) => setAi({ ...ai, model: e.target.value.trim() })} onBlur={() => saveAi(ai)} /></label>
@@ -196,7 +217,7 @@ function NewPath({ areas, onCreate, onCancel }: { areas: Area[]; onCancel: () =>
       {draft && (
         <div className="grid-gap">
           <span className="label">Vista previa · {draft.steps.length} pasos</span>
-          <ol className="draft-steps">{draft.steps.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.check && <span className="muted small"> · {s.check}</span>}</li>)}</ol>
+          <ol className="draft-steps">{draft.steps.map((s, i) => <li key={i}><strong>{s.title}</strong>{s.check && <span className="muted small"> · {s.check}</span>}<span className="muted small"> · {s.xp ?? 15} XP</span></li>)}</ol>
         </div>
       )}
       <div className="row">
