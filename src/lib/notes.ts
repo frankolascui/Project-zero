@@ -14,11 +14,18 @@ export function journalTitle(day: string): string {
 }
 
 /** La entrada de diario de hoy: la existente o una nueva (que aún no se ha guardado). */
+/** Guía corta del diario (salud mental): tres preguntas. Solo se guarda si escribes algo; puedes borrarla. */
+export const DIARY_TEMPLATE = '<h3>Cómo estoy</h3><p></p><h3>Qué pensamiento se repite</h3><p></p><h3>Qué hago con él</h3><p></p>';
+
+/** Plantilla del banco de creencias: una creencia por nota, con etiqueta #creencia, en «Mente y creencias». */
+export const BELIEF_TEMPLATE = '<h3>Creencia</h3><p></p><h3>De dónde viene</h3><p></p><h3>Pruebas en contra</h3><p></p><h3>Creencia nueva</h3><p></p><h3>Acción</h3><p></p>';
+export const BELIEF_TAG = 'creencia';
+
 export function journalFor(notes: Note[], now: number): { note: Note; isNew: boolean } {
   const day = dayKey(now);
   const found = notes.find((n) => n.kind === 'diario' && n.day === day);
   if (found) return { note: found, isNew: false };
-  return { note: newNote('diario', now, { day, title: journalTitle(day) }), isNew: true };
+  return { note: newNote('diario', now, { day, title: journalTitle(day), html: DIARY_TEMPLATE }), isNew: true };
 }
 
 export function upsertNote(notes: Note[], note: Note): Note[] {
