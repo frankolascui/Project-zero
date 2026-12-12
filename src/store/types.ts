@@ -1,4 +1,4 @@
-import type { Area, Data, Note, Plan } from '../types';
+import type { Area, Data, Note, Plan, Practice } from '../types';
 
 /** Dónde viven los datos. La interfaz no sabe si es el navegador o Supabase: cambiar de uno a otro no toca pantallas. */
 export interface Store {
@@ -12,4 +12,9 @@ export interface Store {
   savePlan(plan: Plan): Promise<void>;
   /** El plan de la nube si es más nuevo que el último que cargaste o guardaste; si no, null. */
   refreshPlan?(): Promise<Plan | null>;
+  /** Prácticas del día (una sola fuente; con cuenta, compartida con Excelsior). Días YYYY-MM-DD, ambos incluidos. */
+  listPractices(from: string, to: string): Promise<Practice[]>;
+  putPractice(p: Practice): Promise<void>;
+  deletePractice(id: string): Promise<void>;
+  setPracticeDone(id: string, doneAt: number | null): Promise<void>;
 }

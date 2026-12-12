@@ -1,15 +1,18 @@
-// Hoy como panel: hora y saludo, tu propósito, lo que elegiste hacer hoy, la base por ámbito,
-// la revisión, lo planeado para mañana y el diario del día.
+// Hoy como panel: hora y saludo, tu propósito, las prácticas de hoy de tus caminos, la base por ámbito,
+// la revisión y el diario del día. Las prácticas son las mismas que ve Excelsior en su Hoy (una sola fuente).
 import { useEffect, useState } from 'react';
-import type { Area, Note, Plan } from '../types';
+import type { Area, Note, Plan, Practice } from '../types';
 import { childrenOf } from '../lib/areas';
 import { areaBase } from '../lib/habits';
-import { addDays, isDone, missed, pendingReview, picksFor, toggleDone, togglePick } from '../lib/plan';
+import { pendingReview } from '../lib/plan';
+import { practicesOn } from '../lib/practice';
+import { pathProgress } from '../lib/paths';
 import { Editor } from './Editor';
 
-type Go = (v: 'arbol' | 'semana' | 'revision' | 'base') => void;
+type Go = (v: 'arbol' | 'revision' | 'base') => void;
 interface Props {
   plan: Plan; areas: Area[]; today: string; journal: Note | null;
+  practices: Practice[]; onToggleDone: (p: Practice) => void;
   onPlan: (p: Plan) => void; onNote: (n: Note) => void; onDeleteNote: (n: Note) => void; go: Go;
 }
 
@@ -22,16 +25,13 @@ function useNow() {
 const greeting = (h: number) => (h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches');
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').toUpperCase();
 
-export function Dashboard({ plan, areas, today, journal, onPlan, onNote, onDeleteNote, go }: Props) {
+export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, onPlan, onNote, onDeleteNote, go }: Props) {
   const now = useNow();
   const [purpose, setPurpose] = useState(plan.purpose ?? '');
-  const list = picksFor(plan, today);
-  const done = list.filter((a) => isDone(plan, a.id, today)).length;
-  const late = missed(plan, today);
+  const list = practicesOn(practices, today);
+  const done = list.filter((p) => p.doneAt).length;
   const review = pendingReview(plan, today);
-  const tomorrow = addDays(today, 1);
-  const tomorrowList = picksFor(plan, tomorrow);
-  const goalOf = (id: string) => plan.goals.find((g) => g.id === id)?.title ?? '';
+  const next = plan.goals.filter((g) => g.path && g.status === 'activa').map((g) => ({ g, step: pathProgress(plan, g.id).current })).find((x) => x.step && !list.some((p) => p.stepId === x.step!.id));
   const h = now.getHours(), m = String(now.getMinutes()).padStart(2, '0');
   const bases = childrenOf(areas, null).map((a) => ({ area: a, b: areaBase(plan, areas, a.id, today) })).filter((x) => x.b.habits > 0);
 
@@ -55,30 +55,18 @@ export function Dashboard({ plan, areas, today, journal, onPlan, onNote, onDelet
         <div className="col">
           <div className="card">
             <p className="label">Hoy · {shortDay(today)}</p>
-            <div className="counter"><b>{done}</b><span>/ {list.length}</span><em>acciones hechas</em></div>
-            {!list.length && <p className="muted">Aún no has elegido qué hacer hoy.</p>}
+            <div className="counter"><b>{done}</b><span>/ {list.length}</span><em>prácticas hechas</em></div>
+            {!list.length && <p className="muted">Aún no has elegido qué practicar hoy.</p>}
             <div>
-              {list.map((a) => (
-                <label key={a.id} className="task">
-                  <input type="checkbox" className="round" checked={isDone(plan, a.id, today)} onChange={() => onPlan(toggleDone(plan, a.id, today, Date.now()))} />
-                  <span><span className={`task-title${isDone(plan, a.id, today) ? ' done' : ''}`}>{a.title}</span><br /><span className="task-sub">{goalOf(a.goalId)}</span></span>
+              {list.map((p) => (
+                <label key={p.id} className="task">
+                  <input type="checkbox" className="round" checked={!!p.doneAt} onChange={() => onToggleDone(p)} />
+                  <span><span className={`task-title${p.doneAt ? ' done' : ''}`}>{p.title}</span><br /><span className="task-sub">{p.pathTitle}{p.drill ? ` · ${p.drill}` : ''} · {p.xp} XP</span></span>
                 </label>
               ))}
             </div>
-            <div className="row"><button type="button" className="primary" onClick={() => go('arbol')}>+ Elegir del skill tree</button><button type="button" className="ghost" onClick={() => go('semana')}>Ver la semana</button></div>
+            <div className="row"><button type="button" className="primary" onClick={() => go('arbol')}>+ Elegir de tus caminos</button></div>
           </div>
-
-          {late.length > 0 && (
-            <div className="card">
-              <p className="label">Sin hacer estos días</p>
-              {late.map(({ action, day }) => (
-                <div key={`${action.id}-${day}`} className="line">
-                  <span>{action.title}</span><span className="muted small">{shortDay(day)}</span><span className="spacer" />
-                  <button type="button" className="ghost small" onClick={() => onPlan(togglePick(plan, action.id, today))}>Pasar a hoy</button>
-                </div>
-              ))}
-            </div>
-          )}
 
           <div className="card journal-card">
             <p className="label">Diario</p>
@@ -91,9 +79,9 @@ export function Dashboard({ plan, areas, today, journal, onPlan, onNote, onDelet
             <p className="label">Tu día</p>
             <p className="big-msg">
               {review ? 'Tienes pendiente la revisión de la semana pasada. Empieza por ahí.'
-                : !list.length ? 'Elige qué vas a hacer hoy: abre el skill tree y pulsa «Hoy».'
+                : !list.length ? (next ? `Elige qué practicar hoy. Siguiente paso: «${next.step!.title}» de ${next.g.title}.` : 'Crea tu primer camino en el skill tree.')
                   : done === list.length ? 'Todo lo elegido para hoy está hecho.'
-                    : `Te quedan ${list.length - done} de ${list.length}. Empieza por la primera.`}
+                    : `Te quedan ${list.length - done} de ${list.length}. Las marcas también en Excelsior.`}
             </p>
             {review && <div><button type="button" className="teal" onClick={() => go('revision')}>Revisar</button></div>}
           </div>
@@ -114,12 +102,6 @@ export function Dashboard({ plan, areas, today, journal, onPlan, onNote, onDelet
             })}
           </div>
 
-          <div className="card">
-            <div className="row"><p className="label">Planea mañana · {shortDay(tomorrow)}</p><span className="spacer" /><span className="pill">{tomorrowList.length} planeadas</span></div>
-            {!tomorrowList.length && <p className="muted small" style={{ textAlign: 'center' }}>Aún no hay nada planeado para mañana.</p>}
-            {tomorrowList.map((a) => <div key={a.id} className="line small"><span>{a.title}</span><span className="spacer" /><button type="button" className="icon danger" onClick={() => onPlan(togglePick(plan, a.id, tomorrow))}>×</button></div>)}
-            <div><button type="button" onClick={() => go('arbol')}>+ Elegir para mañana</button></div>
-          </div>
         </div>
       </div>
     </section>

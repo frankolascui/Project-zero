@@ -5,10 +5,14 @@ import type { Area, Note, Plan } from '../types';
 import { addArea, childrenOf, moveArea, removeArea, renameArea } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { mondayOf } from '../lib/plan';
-import { AreaCatalog } from './Catalog';
 import { Paths } from './Paths';
 
+import type { Practice } from '../types';
+
 interface Props {
+  practices: Practice[];
+  onPractice: (stepId: string, day: string) => void;
+  onDeletePath: (goalId: string) => void;
   areas: Area[];
   notes: Note[];
   plan: Plan;
@@ -19,7 +23,7 @@ interface Props {
 
 const PlanCtx = createContext<{ plan: Plan; onPlan: (p: Plan) => void; today: string; monday: string } | null>(null);
 
-export function SkillTree({ areas, notes, plan, onChange, onPlan, onOpenArea }: Props) {
+export function SkillTree({ areas, notes, plan, practices, onPractice, onDeletePath, onChange, onPlan, onOpenArea }: Props) {
   const today = dayKey(Date.now());
   const count = (id: string) => notes.filter((n) => n.areaIds.includes(id)).length;
   const [tab, setTab] = useState<'caminos' | 'ambitos'>('caminos');
@@ -29,13 +33,13 @@ export function SkillTree({ areas, notes, plan, onChange, onPlan, onOpenArea }: 
         <h1>Skill tree</h1>
         <p className="muted">{tab === 'caminos'
           ? 'Caminos paso a paso: cada habilidad se abre nivel a nivel, como en Duolingo.'
-          : 'Todo lo que puedes hacer ahora, por ámbito y por prioridad. Pulsa «Hoy» o un día de esta semana para elegir qué haces.'}</p>
+          : 'Tus ámbitos por prioridad. Pulsa uno para ver sus notas.'}</p>
         <div className="chips">
           <button type="button" className={`chip${tab === 'caminos' ? ' on' : ''}`} onClick={() => setTab('caminos')}>Caminos</button>
           <button type="button" className={`chip${tab === 'ambitos' ? ' on' : ''}`} onClick={() => setTab('ambitos')}>Ámbitos</button>
         </div>
       </header>
-      {tab === 'caminos' ? <Paths areas={areas} plan={plan} onPlan={onPlan} /> : (
+      {tab === 'caminos' ? <Paths areas={areas} plan={plan} onPlan={onPlan} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} /> : (
       <PlanCtx.Provider value={{ plan, onPlan, today, monday: mondayOf(today) }}>
       <ol className="tree">
         {childrenOf(areas, null).map((a, i) => (
@@ -79,7 +83,6 @@ function Node({ area, areas, depth, rank, count, onChange, onOpenArea }: NodePro
           if (window.confirm(`¿Borrar «${area.name}»${extra}? Las notas no se borran.`)) onChange(removeArea(areas, area.id));
         }}>×</button>
       </div>
-      <AreaCatalog plan={ctx.plan} areaId={area.id} today={ctx.today} monday={ctx.monday} onChange={ctx.onPlan} />
       {kids.length > 0 && (
         <ol className="tree">
           {kids.map((k, i) => <Node key={k.id} area={k} areas={areas} depth={depth + 1} rank={i + 1} count={count} onChange={onChange} onOpenArea={onOpenArea} />)}

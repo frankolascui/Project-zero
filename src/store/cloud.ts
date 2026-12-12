@@ -6,6 +6,7 @@ import { EMPTY_PLAN } from '../lib/plan';
 import { DEFAULT_AREAS } from '../lib/areas';
 import { fitsKeepalive, PlanConflict } from '../lib/sync';
 import type { Store } from './types';
+import { deletePractice, listPractices, putPractice, setPracticeDone } from './today';
 
 // Valores públicos (los mismos que usa Excelsior): la seguridad la dan las reglas por fila de cada tabla.
 const URL: string = import.meta.env.VITE_SUPABASE_URL ?? 'https://hvymuwscxxhsaymfkaup.supabase.co';
@@ -149,6 +150,10 @@ export function cloudStore(userId: string): Store {
       const { error } = await sb().from('sss_plan').upsert({ user_id: userId, plan, updated_at: new Date().toISOString() });
       explain(error);
     },
+    listPractices: (from, to) => listPractices(userId, from, to),
+    putPractice: (p) => putPractice(userId, p),
+    deletePractice: (id) => deletePractice(userId, id),
+    setPracticeDone: (id, doneAt) => setPracticeDone(userId, id, doneAt),
     async refreshPlan() {
       if (!planTable || rev === null) return null;
       const { data, error } = await sb().from('sss_plan').select('rev').eq('user_id', userId).maybeSingle();

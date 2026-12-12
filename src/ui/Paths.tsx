@@ -1,18 +1,20 @@
 // Caminos estilo Duolingo dentro del skill tree. Cada camino es una habilidad partida en pasos;
 // solo se abre el siguiente cuando superas el actual. La IA (opcional) solo propone los pasos.
 import { useState } from 'react';
-import type { Area, Plan } from '../types';
+import type { Area, Plan, Practice } from '../types';
+import { isPlanned, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { addDays } from '../lib/plan';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
-  practiceOn, practicedOn, saveAi, undoStep, type PathDraft, type PathStepDraft,
+  saveAi, undoStep, type PathDraft, type PathStepDraft,
 } from '../lib/paths';
 
-interface Props { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void }
+interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
+interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void }
 
-export function Paths({ areas, plan, onPlan }: Props) {
+export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const paths = plan.goals.filter((g) => g.path && g.status !== 'descartada');
@@ -20,7 +22,7 @@ export function Paths({ areas, plan, onPlan }: Props) {
   paths.sort((a, b) => (order.get(a.areaId ?? '') ?? 999) - (order.get(b.areaId ?? '') ?? 999) || a.createdAt - b.createdAt);
   const current = paths.find((g) => g.id === open);
 
-  if (current) return <PathMap plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} />;
+  if (current) return <PathMap plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} />;
 
   return (
     <div className="paths">
@@ -49,7 +51,7 @@ export function Paths({ areas, plan, onPlan }: Props) {
   );
 }
 
-function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
+function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, onDeletePath }: PracticeProps & { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
   const goal = plan.goals.find((g) => g.id === goalId)!;
   const states = pathState(plan, goalId);
   const pr = pathProgress(plan, goalId);
@@ -66,8 +68,8 @@ function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: 
         <span className="spacer" />
         <button type="button" className="ghost small danger" onClick={() => {
           if (window.confirm(`¿Borrar el camino «${goal.title}» y su progreso?`)) {
-            onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId),
-              actions: plan.actions.filter((a) => a.goalId !== goalId), picks: plan.picks.filter((k) => plan.actions.find((a) => a.id === k.actionId)?.goalId !== goalId) });
+            onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId) });
+            onDeletePath(goalId);
             onBack();
           }
         }}>Borrar camino</button>
@@ -96,12 +98,16 @@ function PathMap({ plan, goalId, areas, onPlan, onBack }: { plan: Plan; goalId: 
             {chosen.step.detail && <p>{chosen.step.detail}</p>}
             {chosen.step.check && <p><span className="muted">Lo superas cuando: </span>{chosen.step.check}</p>}
             {chosen.step.drill && <p><span className="muted">Práctica: </span>{chosen.step.drill}</p>}
+            <p className="muted small">{chosen.step.xp ?? 15} XP en Excelsior por práctica · practicado {timesPracticed(practices, chosen.step.id)} {timesPracticed(practices, chosen.step.id) === 1 ? 'vez' : 'veces'}</p>
             {chosen.state === 'actual' && (
               <div className="row wrap">
-                <button type="button" className="teal" disabled={practicedOn(plan, chosen.step.id, today)} onClick={() => onPlan(practiceOn(plan, chosen.step.id, today, Date.now()))}>
-                  {practicedOn(plan, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
+                <button type="button" className={isPlanned(practices, chosen.step.id, today) ? 'ghost' : 'teal'} onClick={() => onPractice(chosen.step.id, today)}
+                  title={isPlanned(practices, chosen.step.id, today) ? 'Quitar de Hoy' : 'Llevar a Hoy (aquí y en Excelsior)'}>
+                  {isPlanned(practices, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
                 </button>
-                <button type="button" className="ghost" disabled={practicedOn(plan, chosen.step.id, addDays(today, 1))} onClick={() => onPlan(practiceOn(plan, chosen.step.id, addDays(today, 1), Date.now()))}>Mañana</button>
+                <button type="button" className="ghost" onClick={() => onPractice(chosen.step.id, addDays(today, 1))}>
+                  {isPlanned(practices, chosen.step.id, addDays(today, 1)) ? 'Mañana ✓' : 'Mañana'}
+                </button>
                 <span className="spacer" />
                 <button type="button" className="primary" onClick={() => {
                   const p = completeStep(plan, chosen.step.id, Date.now());

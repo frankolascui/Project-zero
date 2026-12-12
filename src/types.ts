@@ -58,6 +58,24 @@ export interface Step {
   due: string; done: boolean; order: number;
   /** Solo en caminos: qué es, cómo sabes que lo has superado y qué practicar. */
   detail?: string; check?: string; drill?: string; doneAt?: number;
+  /** XP que da en Excelsior practicar este paso. Sin valor = 15. La IA puede proponer otro al crear el camino. */
+  xp?: number;
+}
+
+/**
+ * Práctica de un paso en un día concreto. Es la fila de la tabla compartida sss_today:
+ * SSS la crea («Practicar hoy») y Excelsior la muestra en su Hoy y la marca hecha. Una sola fuente, sin copias.
+ */
+export interface Practice {
+  id: string;
+  day: string; // YYYY-MM-DD
+  goalId: string;
+  stepId: string;
+  pathTitle: string;
+  title: string;
+  drill: string;
+  xp: number;
+  doneAt: number | null;
 }
 
 /** Acción concreta del catálogo. `repeat`/`weekdays`/`date` son solo una sugerencia de cuándo hacerla:
@@ -120,6 +138,11 @@ export interface Plan {
   phases: Record<string, { phase: Phase; since: string }>;
   /** Criterio para proponer «estable»: cumplimiento mínimo durante N semanas seguidas. */
   stability: Stability;
+  /**
+   * 1 = las metas antiguas ya se convirtieron en caminos (2026-12-12). Desde entonces toda meta es un camino.
+   * `actions`, `picks`, `logs` y `measures` quedan guardados sin usarse, para poder volver atrás.
+   */
+  pathsMigrated?: number;
 }
 
 export interface Data {

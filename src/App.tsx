@@ -1,17 +1,18 @@
 // SSS: segundo cerebro. Diario, notas, ideas y skill tree; datos en Supabase (cuenta de Excelsior) o en este navegador.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Area, Data, Note, NoteKind, Plan } from './types';
+import type { Area, Data, Note, NoteKind, Plan, Practice } from './types';
 import type { Store } from './store/types';
 import { localStore } from './store/local';
 import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './store/cloud';
 import { journalFor, newNote, upsertNote } from './lib/notes';
-import { EMPTY_PLAN, pendingReview } from './lib/plan';
+import { addDays, EMPTY_PLAN, pendingReview } from './lib/plan';
+import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practice';
+import { migrateToPaths } from './lib/migrate';
+import { download } from './ui/download';
 import { conflictCopy, PlanConflict } from './lib/sync';
 import { dayKey } from './lib/ids';
-import { Goals } from './ui/Goals';
 import { Dashboard } from './ui/Dashboard';
 import { Icon } from './ui/Icon';
-import { Week } from './ui/Week';
 import { ReviewView } from './ui/Review';
 import { Base } from './ui/Base';
 import { snapshotFrom } from './lib/habits';
@@ -20,13 +21,11 @@ import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 
-type View = 'hoy' | 'base' | 'semana' | 'metas' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'datos';
+type View = 'hoy' | 'base' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'datos';
 const NAV: { id: View; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
   { id: 'base', label: 'Base' },
-  { id: 'semana', label: 'Semana' },
-  { id: 'arbol', label: 'Skill tree' },
-  { id: 'metas', label: 'Metas' },
+  { id: 'arbol', label: 'Caminos' },
   { id: 'revision', label: 'Revisión' },
   { id: 'diario', label: 'Diario' },
   { id: 'notas', label: 'Notas' },
@@ -47,8 +46,16 @@ export function App() {
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
+  const [practices, setPractices] = useState<Practice[]>([]);
   const pending = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Prácticas de los últimos 120 días y de mañana: para Hoy y para contar cuántas veces practicaste cada paso.
+  const loadPractices = useCallback(async (s: Store) => {
+    const today = dayKey(Date.now());
+    try { setPractices(await s.listPractices(addDays(today, -120), addDays(today, 1))); }
+    catch (e) { setStatus((e as Error).message); }
+  }, []);
 
   const start = useCallback(async (s: Store, uid?: string) => {
     try {
@@ -60,15 +67,23 @@ export function App() {
           if (st) loaded.plan = { ...loaded.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) };
         } catch { /* sin Excelsior: seguimos */ }
       }
+      // Una sola vez: toda meta pasa a ser un camino. Antes se descarga una copia de lo que había.
+      const mig = migrateToPaths(loaded.plan);
+      if (mig.changed) {
+        download(`sss-copia-antes-de-caminos-${dayKey(Date.now())}.json`, JSON.stringify(loaded, null, 2), 'application/json');
+        loaded.plan = mig.plan;
+        s.savePlan(mig.plan).catch(() => { /* se reintenta en el próximo guardado */ });
+      } else loaded.plan = mig.plan;
       setData(loaded);
       setStore(s);
       setBoot('ready');
+      loadPractices(s);
     } catch (e) {
       setStatus((e as Error).message);
       setStore(s);
       setBoot('ready');
     }
-  }, []);
+  }, [loadPractices]);
 
   useEffect(() => {
     let done = false;
@@ -139,6 +154,7 @@ export function App() {
   useEffect(() => {
     const onVisibility = async () => {
       if (document.visibilityState === 'hidden') { flush(); savePlanNow(); return; }
+      if (store) loadPractices(store); // Excelsior puede haber marcado alguna
       if (!store?.refreshPlan || latestPlan.current) return;
       const fresh = await store.refreshPlan().catch(() => null);
       if (fresh && !latestPlan.current) setData((d) => ({ ...d, plan: { ...fresh, excelsior: d.plan.excelsior ?? fresh.excelsior } }));
@@ -157,7 +173,7 @@ export function App() {
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', warn);
     };
-  }, [flush, savePlanNow, store]);
+  }, [flush, savePlanNow, store, loadPractices]);
 
   const changeNote = useCallback((n: Note) => {
     setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
@@ -176,6 +192,38 @@ export function App() {
     if (planTimer.current) clearTimeout(planTimer.current);
     planTimer.current = setTimeout(savePlanNow, 400);
   }, [savePlanNow]);
+
+  const togglePractice = async (stepId: string, day: string) => {
+    if (!store) return;
+    try {
+      if (isPlanned(practices, stepId, day)) {
+        const id = practiceId(stepId, day);
+        setPractices((l) => l.filter((x) => x.id !== id));
+        await store.deletePractice(id);
+      } else {
+        const p = practiceFor(data.plan, stepId, day);
+        if (!p) return;
+        setPractices((l) => upsertPractice(l, p));
+        await store.putPractice(p);
+      }
+    } catch (e) { setStatus((e as Error).message); loadPractices(store); }
+  };
+
+  const togglePracticeDone = async (p: Practice) => {
+    if (!store) return;
+    const doneAt = p.doneAt ? null : Date.now();
+    setPractices((l) => l.map((x) => (x.id === p.id ? { ...x, doneAt } : x)));
+    try { await store.setPracticeDone(p.id, doneAt); } catch (e) { setStatus((e as Error).message); loadPractices(store); }
+  };
+
+  /** Al borrar un camino se quitan sus prácticas de hoy en adelante; las pasadas quedan como historial. */
+  const deletePathPractices = async (goalId: string) => {
+    if (!store) return;
+    const today = dayKey(Date.now());
+    const gone = practices.filter((p) => p.goalId === goalId && p.day >= today);
+    setPractices((l) => l.filter((p) => !gone.includes(p)));
+    for (const p of gone) await store.deletePractice(p.id).catch((e) => setStatus((e as Error).message));
+  };
 
   const deleteNote = async (n: Note) => {
     if (!window.confirm(`¿Borrar «${n.title || 'Sin título'}»? No se puede deshacer.`)) return;
@@ -224,7 +272,7 @@ export function App() {
       <nav className="side">
         {NAV.map((n, i) => (
           <span key={n.id} style={{ display: 'contents' }}>
-            {(i === 5 || i === 8) && <span className="rail-sep" />}
+            {(i === 4 || i === 7) && <span className="rail-sep" />}
             <button type="button" data-label={n.label} aria-label={n.label} className={`nav${view === n.id ? ' on' : ''}${n.id === 'revision' && reviewDue ? ' alert' : ''}`} onClick={() => go(n.id)}><Icon name={n.id} /></button>
           </span>
         ))}
@@ -238,6 +286,7 @@ export function App() {
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
+            practices={practices} onToggleDone={togglePracticeDone}
             onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => go(v)} />
         ) : view === 'base' ? (
           <Base plan={data.plan} areas={data.areas} onChange={changePlan}
@@ -246,14 +295,12 @@ export function App() {
               if (!st) throw new Error('No hay partida de Excelsior en esta cuenta.');
               changePlan({ ...data.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) });
             } : null} />
-        ) : view === 'semana' ? (
-          <Week plan={data.plan} onChange={changePlan} go={(v) => go(v)} />
-        ) : view === 'metas' ? (
-          <Goals plan={data.plan} areas={data.areas} onChange={changePlan} />
+
         ) : view === 'revision' ? (
           <ReviewView key={data.plan.reviews.length} plan={data.plan} areas={data.areas} onChange={changePlan} />
         ) : view === 'arbol' ? (
-          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
+          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
+            practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'datos' ? (
           <ImportExport data={data}
             onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); }}

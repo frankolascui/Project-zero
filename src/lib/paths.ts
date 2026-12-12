@@ -92,24 +92,6 @@ export function undoStep(p: Plan, stepId: string): Plan {
   return { ...p, steps, goals: p.goals.map((g) => (g.id === step.goalId && g.status === 'cumplida' ? { ...g, status: 'activa' as const } : g)) };
 }
 
-/** Lleva la práctica del paso a Hoy: crea una acción puntual para ese día y la elige. No duplica. */
-export function practiceOn(p: Plan, stepId: string, day: string, now: number): Plan {
-  const step = p.steps.find((s) => s.id === stepId);
-  if (!step) return p;
-  const existing = p.actions.find((a) => a.stepId === stepId && a.repeat === 'una' && a.date === day);
-  if (existing) return p.picks.some((k) => k.actionId === existing.id && k.day === day) ? p : { ...p, picks: [...p.picks, { actionId: existing.id, day }] };
-  const id = uid();
-  const title = step.drill ? `${step.title}: ${step.drill}` : `Practicar ${step.title}`;
-  return {
-    ...p,
-    actions: [...p.actions, { id, goalId: step.goalId, stepId, title, repeat: 'una', date: day, active: true, createdAt: now }],
-    picks: [...p.picks, { actionId: id, day }],
-  };
-}
-
-export const practicedOn = (p: Plan, stepId: string, day: string) =>
-  p.actions.some((a) => a.stepId === stepId && a.date === day && p.picks.some((k) => k.actionId === a.id && k.day === day));
-
 // ---------- IA opcional (Gemini, con tu propia clave guardada solo en este navegador) ----------
 
 const KEY = 'sss:ai';

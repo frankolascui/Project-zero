@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_PLAN } from './plan';
-import { completeStep, createPath, parseLines, parsePath, pathProgress, pathState, practiceOn, undoStep } from './paths';
+import { completeStep, createPath, parseLines, parsePath, pathProgress, pathState, undoStep } from './paths';
 
 const draft = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Paso ${i + 1}`, detail: '', check: '', drill: i === 0 ? '3x10 saltos' : '' }));
 const make = () => createPath(EMPTY_PLAN, { title: 'Backflip', areaId: 'fisica', why: '', deadline: '2027-03-01', steps: draft(3) }, 1);
@@ -36,12 +36,4 @@ describe('caminos', () => {
     expect(p.goals[0].status).toBe('activa');
   });
 
-  it('practicar hoy crea una acción elegida, sin duplicar', () => {
-    const { plan, goal } = make();
-    const id = pathState(plan, goal.id)[0].step.id;
-    const p = practiceOn(practiceOn(plan, id, '2026-12-10', 1), id, '2026-12-10', 2);
-    expect(p.actions).toHaveLength(1);
-    expect(p.actions[0].title).toBe('Paso 1: 3x10 saltos');
-    expect(p.picks).toEqual([{ actionId: p.actions[0].id, day: '2026-12-10' }]);
-  });
 });
