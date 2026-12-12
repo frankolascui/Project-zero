@@ -142,6 +142,8 @@ export interface Plan {
    * 1 = las metas antiguas ya se convirtieron en caminos (2026-12-12). Desde entonces toda meta es un camino.
    * `actions`, `picks`, `logs` y `measures` quedan guardados sin usarse, para poder volver atrás.
    */
+  /** Versión de los ámbitos por defecto ya aplicada (ver AREAS_VERSION). */
+  areasV?: number;
   pathsMigrated?: number;
 }
 

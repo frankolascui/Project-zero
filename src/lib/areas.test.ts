@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_AREAS, addArea, areaPath, childrenOf, flatten, moveArea, removeArea } from './areas';
+import type { Area } from '../types';
+import { DEFAULT_AREAS, upgradeAreas, addArea, areaPath, childrenOf, flatten, moveArea, removeArea } from './areas';
 
 describe('skill tree', () => {
-  it('los 6 ámbitos salen en el orden de prioridad', () => {
+  it('los 7 ámbitos salen en el orden de prioridad', () => {
     expect(childrenOf(DEFAULT_AREAS, null).map((a) => a.name)).toEqual([
-      'Salud y biología', 'Inteligencia en general', 'Propósito y emprendimiento', 'Relaciones sociales', 'Capacidad física', 'Hobbies y otras skills',
+      'Salud y biología', 'Mente y creencias', 'Inteligencia general', 'Propósito y emprendimiento', 'Relaciones sociales', 'Capacidad física', 'Hobbies y otras skills',
     ]);
+  });
+
+  it('un árbol antiguo de 6 recibe «Mente y creencias» tras Salud sin perder su orden ni subámbitos', () => {
+    const old: Area[] = [
+      { id: 'fisica', name: 'Capacidad física', parentId: null, order: 0 },
+      { id: 'salud', name: 'Salud y biología', parentId: null, order: 1 },
+      { id: 'inteligencia', name: 'Inteligencia en general', parentId: null, order: 2 },
+      { id: 'sueno', name: 'Sueño', parentId: 'salud', order: 0 },
+    ];
+    const up = upgradeAreas(old);
+    expect(childrenOf(up, null).map((a) => a.id)).toEqual(['fisica', 'salud', 'mente', 'inteligencia']);
+    expect(up.find((a) => a.id === 'inteligencia')!.name).toBe('Inteligencia general');
+    expect(childrenOf(up, 'salud').map((a) => a.id)).toEqual(['sueno']);
+    expect(upgradeAreas(up)).toEqual(up);
   });
 
   it('añadir, mover y borrar subámbitos', () => {
@@ -28,6 +43,6 @@ describe('skill tree', () => {
 
   it('orden de árbol para elegir ámbitos', () => {
     const a = addArea(DEFAULT_AREAS, 'salud', 'Sueño');
-    expect(flatten(a).slice(0, 3).map((x) => x.name)).toEqual(['Salud y biología', 'Sueño', 'Inteligencia en general']);
+    expect(flatten(a).slice(0, 3).map((x) => x.name)).toEqual(['Salud y biología', 'Sueño', 'Mente y creencias']);
   });
 });

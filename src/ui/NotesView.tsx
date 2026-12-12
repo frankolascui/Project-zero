@@ -20,7 +20,11 @@ interface Props {
   onClearArea: () => void;
   /** Encima del editor (p. ej. el cierre del día de Excelsior en una entrada de diario). */
   aboveEditor?: (n: Note) => ReactNode;
+  /** Filtro Todas / Diario / Notas / Ideas: en SSS todo son notas, como en Obsidian. */
+  kindTabs?: { value: NoteKind | null; onChange: (k: NoteKind | null) => void };
 }
+
+const KIND_TABS: [NoteKind | null, string][] = [[null, 'Todas'], ['diario', 'Diario'], ['nota', 'Notas'], ['idea', 'Ideas']];
 
 export function NotesView(p: Props) {
   const [q, setQ] = useState('');
@@ -37,6 +41,13 @@ export function NotesView(p: Props) {
           <h1>{p.title}</h1>
           <button type="button" className="primary" onClick={p.onNew}>+ Nueva</button>
         </div>
+        {p.kindTabs && (
+          <div className="chips kind-tabs">
+            {KIND_TABS.map(([k, label]) => (
+              <button type="button" key={label} className={`chip${p.kindTabs!.value === k ? ' on' : ''}`} onClick={() => p.kindTabs!.onChange(k)}>{label}</button>
+            ))}
+          </div>
+        )}
         {p.areaId && (
           <p className="filter">Ámbito: {areaPath(p.areas, p.areaId)} <button type="button" className="link" onClick={p.onClearArea}>quitar</button></p>
         )}

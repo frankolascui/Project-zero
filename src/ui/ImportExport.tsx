@@ -79,7 +79,7 @@ export function ImportExport({ data, onImport, onRestore, onConvertLinks }: Prop
   return (
     <section className="page">
       <header className="page-head">
-        <h1>Importar y exportar</h1>
+        <h1>Ajustes · importar y exportar</h1>
         <p className="muted">Tus notas son tuyas: entran desde Obsidian y salen en Markdown cuando quieras.</p>
       </header>
 

@@ -8,6 +8,7 @@ import { journalFor, newNote, upsertNote } from './lib/notes';
 import { addDays, EMPTY_PLAN } from './lib/plan';
 import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practice';
 import { migrateToPaths } from './lib/migrate';
+import { AREAS_VERSION, upgradeAreas } from './lib/areas';
 import { download } from './ui/download';
 import { excelsiorDay } from './lib/excelsior';
 import { DayCloseBox } from './ui/ExcelsiorBits';
@@ -27,17 +28,14 @@ import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 
-type View = 'hoy' | 'base' | 'arbol' | 'revision' | 'diario' | 'notas' | 'ideas' | 'grafo' | 'datos';
+// Menú de 4: Hoy, Caminos, Notas y Grafo. Base vive en Caminos → Ámbitos, la revisión se abre desde Hoy
+// y Ajustes (importar / exportar) va abajo del menú.
+type View = 'hoy' | 'arbol' | 'revision' | 'notas' | 'grafo' | 'datos';
 const NAV: { id: View; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
-  { id: 'base', label: 'Base' },
   { id: 'arbol', label: 'Caminos' },
-  { id: 'revision', label: 'Revisión' },
-  { id: 'diario', label: 'Diario' },
   { id: 'notas', label: 'Notas' },
-  { id: 'ideas', label: 'Ideas' },
   { id: 'grafo', label: 'Grafo' },
-  { id: 'datos', label: 'Importar / exportar' },
 ];
 const LOCAL_FLAG = 'sss:local';
 const SAVE_DELAY = 700;
@@ -52,6 +50,8 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
+  const [kindFilter, setKindFilter] = useState<NoteKind | null>(null);
+  const [treeTab, setTreeTab] = useState<'caminos' | 'ambitos'>('caminos');
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
   const [practices, setPractices] = useState<Practice[]>([]);
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
@@ -80,11 +80,18 @@ export function App() {
       }
       // Una sola vez: toda meta pasa a ser un camino. Antes se descarga una copia de lo que había.
       const mig = migrateToPaths(loaded.plan);
-      if (mig.changed) {
-        download(`sss-copia-antes-de-caminos-${dayKey(Date.now())}.json`, JSON.stringify(loaded, null, 2), 'application/json');
-        loaded.plan = mig.plan;
-        s.savePlan(mig.plan).catch(() => { /* se reintenta en el próximo guardado */ });
-      } else loaded.plan = mig.plan;
+      if (mig.changed) download(`sss-copia-antes-de-caminos-${dayKey(Date.now())}.json`, JSON.stringify(loaded, null, 2), 'application/json');
+      loaded.plan = mig.plan;
+      // Una vez: los ámbitos pasan de 6 a 7 («Mente y creencias»). Solo añade; si lo borras no vuelve.
+      const upAreas = (loaded.plan.areasV ?? 1) < AREAS_VERSION;
+      if (upAreas) {
+        loaded.areas = upgradeAreas(loaded.areas);
+        loaded.plan = { ...loaded.plan, areasV: AREAS_VERSION };
+      }
+      if (mig.changed || upAreas) {
+        // Un solo guardado del plan (la versión en la nube no admite dos a la vez).
+        (upAreas ? s.saveAreas(loaded.areas) : Promise.resolve()).then(() => s.savePlan(loaded.plan)).catch(() => { /* se reintenta en el próximo guardado */ });
+      }
       setData(loaded);
       setStore(s);
       setBoot('ready');
@@ -245,7 +252,7 @@ export function App() {
     open: (id) => {
       const n = data.notes.find((x) => x.id === id);
       if (!n) { setStatus('Esa nota ya no existe.'); return; }
-      setView(n.kind === 'diario' ? 'diario' : n.kind === 'idea' ? 'ideas' : 'notas');
+      setView('notas'); setKindFilter(null);
       setAreaFilter(null); setDraft(null); setSelectedId(n.id);
     },
     graph: (id) => { setGraphOpts((o) => ({ ...o, focus: id, tag: '' })); setView('grafo'); },
@@ -299,26 +306,38 @@ export function App() {
   if (boot === 'login') return <Login onLocal={() => { localStorage.setItem(LOCAL_FLAG, '1'); start(localStore()); }} />;
 
   const selected = draft && draft.id === selectedId ? draft : data.notes.find((n) => n.id === selectedId) ?? null;
-  const kindOf: Partial<Record<View, NoteKind>> = { hoy: 'diario', diario: 'diario', notas: 'nota', ideas: 'idea' };
-  const kind = areaFilter ? null : kindOf[view] ?? null;
+  const kind = areaFilter ? null : view === 'hoy' ? 'diario' : kindFilter;
   const createNew = () => {
-    if (view === 'hoy' || view === 'diario') { go('hoy'); setView(view); return; }
+    if (kind === 'diario') {
+      const { note, isNew } = journalFor(data.notes, Date.now());
+      if (isNew) setDraft(note);
+      setSelectedId(note.id);
+      return;
+    }
     const n = newNote(kind ?? 'nota', Date.now(), { areaIds: areaFilter ? [areaFilter] : [] });
     setDraft(n);
     setSelectedId(n.id);
   };
-  const titles: Partial<Record<View, string>> = { hoy: 'Diario', diario: 'Diario', notas: 'Notas', ideas: 'Ideas' };
+
+  const baseView = (
+    <Base plan={data.plan} areas={data.areas} onChange={changePlan}
+      readCloud={store?.kind === 'cloud' && userId ? async () => {
+        const st = await readExcelsiorState(userId);
+        if (!st) throw new Error('No hay partida de Excelsior en esta cuenta.');
+        changePlan({ ...data.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) });
+      } : null} />
+  );
 
   return (
     <div className="app">
       <nav className="side">
-        {NAV.map((n, i) => (
+        {NAV.map((n) => (
           <span key={n.id} style={{ display: 'contents' }}>
-            {(i === 4 || i === 8) && <span className="rail-sep" />}
             <button type="button" data-label={n.label} aria-label={n.label} className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}><Icon name={n.id} /></button>
           </span>
         ))}
         <span className="rail-sep" />
+        <button type="button" data-label="Ajustes · importar y exportar" aria-label="Ajustes" className={`nav${view === 'datos' ? ' on' : ''}`} onClick={() => go('datos')}><Icon name="datos" /></button>
         <span className={`dot${status === 'saving' ? ' saving' : status !== 'ok' ? ' error' : ''}`} title={status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status} />
         {store?.kind === 'cloud'
           ? <button type="button" className="nav" data-label={`Salir (${email ?? 'cuenta'})`} aria-label="Salir" onClick={async () => { await flush(); await signOut(); location.reload(); }}><Icon name="salir" /></button>
@@ -330,19 +349,12 @@ export function App() {
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => go(v)} />
-        ) : view === 'base' ? (
-          <Base plan={data.plan} areas={data.areas} onChange={changePlan}
-            readCloud={store?.kind === 'cloud' && userId ? async () => {
-              const st = await readExcelsiorState(userId);
-              if (!st) throw new Error('No hay partida de Excelsior en esta cuenta.');
-              changePlan({ ...data.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) });
-            } : null} />
-
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => { if (v === 'ambitos') { setTreeTab('ambitos'); go('arbol'); } else { if (v === 'arbol') setTreeTab('caminos'); go(v); } }} />
         ) : view === 'revision' ? (
-          <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} onChange={changePlan} />
+          <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
+          <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} onChange={changePlan} /></>
         ) : view === 'arbol' ? (
-          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
+          <SkillTree key={treeTab} initialTab={treeTab} base={baseView} areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'grafo' ? (
           <GraphView notes={data.notes} areas={data.areas} plan={data.plan} options={graphOpts} onOptions={setGraphOpts} onOpen={linkApi.open} />
@@ -352,9 +364,9 @@ export function App() {
             onConvertLinks={() => convertLinks(data.notes)}
             onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
-          <NotesView title={areaFilter ? 'Notas del ámbito' : titles[view] ?? 'Notas'} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
+          <NotesView title={areaFilter ? 'Notas del ámbito' : 'Notas'} kindTabs={areaFilter ? undefined : { value: kindFilter, onChange: (k) => { setKindFilter(k); setSelectedId(null); setDraft(null); } }} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
             selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={createNew}
-            onQuickIdea={view === 'ideas' ? (text) => changeNote(newNote('idea', Date.now(), { title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })) : undefined}
+            onQuickIdea={kind === 'idea' ? (text) => changeNote(newNote('idea', Date.now(), { title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })) : undefined}
             onChange={changeNote} onDelete={deleteNote} onClearArea={() => setAreaFilter(null)}
             aboveEditor={(n) => (n.kind === 'diario' && n.day ? <DayCloseBox close={excelsiorDay(exState, n.day)?.close ?? null} /> : null)} />
         )}
