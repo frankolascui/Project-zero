@@ -90,6 +90,54 @@ export function createPath(p: Plan, d: { title: string; areaId: string | null; w
 
 export const pathSteps = (p: Plan, goalId: string) => p.steps.filter((s) => s.goalId === goalId).sort((a, b) => a.order - b.order);
 
+// ---------- Editar un camino ----------
+
+export const updatePath = (p: Plan, goalId: string, patch: Partial<Pick<Goal, 'title' | 'why' | 'areaId'>>): Plan =>
+  ({ ...p, goals: p.goals.map((g) => (g.id === goalId ? { ...g, ...patch } : g)) });
+
+const renumber = (p: Plan, goalId: string, ordered: Step[]): Plan => {
+  const pos = new Map(ordered.map((s, i) => [s.id, i]));
+  return { ...p, steps: p.steps.map((s) => (s.goalId === goalId && pos.has(s.id) ? { ...s, order: pos.get(s.id)! } : s)) };
+};
+
+/** Añade un paso al final (o detrás de `afterId`). El id es nuevo: no toca las prácticas de los demás. */
+export function addPathStep(p: Plan, goalId: string, title: string, afterId?: string): Plan {
+  if (!title.trim()) return p;
+  const list = pathSteps(p, goalId);
+  const step: Step = { id: uid(), goalId, title: title.trim(), due: '', done: false, order: list.length };
+  const i = afterId ? list.findIndex((s) => s.id === afterId) + 1 : list.length;
+  const ordered = [...list.slice(0, i), step, ...list.slice(i)];
+  const goal = p.goals.find((g) => g.id === goalId);
+  const plan = { ...p, steps: [...p.steps, step], goals: goal?.status === 'cumplida' ? p.goals.map((g) => (g.id === goalId ? { ...g, status: 'activa' as const } : g)) : p.goals };
+  return renumber(plan, goalId, ordered);
+}
+
+/** Sube (-1) o baja (+1) un paso. Conserva su id, su práctica y su XP. */
+export function movePathStep(p: Plan, stepId: string, dir: -1 | 1): Plan {
+  const step = p.steps.find((s) => s.id === stepId);
+  if (!step) return p;
+  const list = pathSteps(p, step.goalId);
+  const i = list.findIndex((s) => s.id === stepId), j = i + dir;
+  if (j < 0 || j >= list.length) return p;
+  const ordered = list.slice();
+  [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
+  return renumber(p, step.goalId, ordered);
+}
+
+/** Reescribe un paso (título, explicación, criterio, práctica, XP). Mismo id: sus prácticas siguen. */
+export const editPathStep = (p: Plan, stepId: string, patch: Partial<Pick<Step, 'title' | 'detail' | 'check' | 'drill' | 'xp'>>): Plan =>
+  ({ ...p, steps: p.steps.map((s) => (s.id === stepId ? { ...s, ...patch } : s)) });
+
+/** Quita un paso y renumera los demás. Si quedan todos hechos, el camino queda cumplido. */
+export function removePathStep(p: Plan, stepId: string): Plan {
+  const step = p.steps.find((s) => s.id === stepId);
+  if (!step) return p;
+  const rest = pathSteps(p, step.goalId).filter((s) => s.id !== stepId);
+  const plan = renumber({ ...p, steps: p.steps.filter((s) => s.id !== stepId) }, step.goalId, rest);
+  const allDone = rest.length > 0 && rest.every((s) => s.done);
+  return allDone ? { ...plan, goals: plan.goals.map((g) => (g.id === step.goalId ? { ...g, status: 'cumplida' as const } : g)) } : plan;
+}
+
 /** Estado de cada paso: hechos, el primero sin hacer es el actual, el resto bloqueados. */
 export function pathState(p: Plan, goalId: string): { step: Step; state: StepState }[] {
   let found = false;

@@ -60,3 +60,35 @@ describe('XP de los pasos', () => {
     expect(pathSteps(setPathXp(plan, goal.id, [11, 22]), goal.id).map((s) => s.xp)).toEqual([11, 22]);
   });
 });
+
+describe('editar caminos', () => {
+  const setup = async () => {
+    const m = await import('./paths');
+    const { plan, goal } = m.createPath(EMPTY_PLAN, { title: 'B', areaId: null, why: '', deadline: '', steps: ['a', 'b', 'c'].map((t) => ({ title: t, detail: '', check: '', drill: '', xp: t === 'b' ? 30 : undefined })) }, 1);
+    return { m, plan, goal };
+  };
+  it('añade, mueve, reescribe y quita conservando ids y XP', async () => {
+    const { m, plan, goal } = await setup();
+    const [a, b] = m.pathSteps(plan, goal.id);
+    let p = m.addPathStep(plan, goal.id, 'a2', a.id);
+    expect(m.pathSteps(p, goal.id).map((s) => s.title)).toEqual(['a', 'a2', 'b', 'c']);
+    p = m.movePathStep(p, b.id, -1);
+    expect(m.pathSteps(p, goal.id).map((s) => s.title)).toEqual(['a', 'b', 'a2', 'c']);
+    p = m.editPathStep(p, b.id, { title: 'B!', drill: '3x' });
+    const b2 = m.pathSteps(p, goal.id)[1];
+    expect(b2).toMatchObject({ id: b.id, title: 'B!', drill: '3x', xp: 30 });
+    p = m.removePathStep(p, a.id);
+    expect(m.pathSteps(p, goal.id).map((s) => [s.title, s.order])).toEqual([['B!', 0], ['a2', 1], ['c', 2]]);
+    expect(m.movePathStep(p, b.id, -1)).toBe(p); // ya es el primero
+  });
+  it('quitar el único paso pendiente cierra el camino; añadir uno lo reabre', async () => {
+    const { m, plan, goal } = await setup();
+    const [a, b, c] = m.pathSteps(plan, goal.id);
+    let p = m.completeStep(m.completeStep(plan, a.id, 2), b.id, 3);
+    p = m.removePathStep(p, c.id);
+    expect(p.goals[0].status).toBe('cumplida');
+    p = m.addPathStep(p, goal.id, 'd');
+    expect(p.goals[0].status).toBe('activa');
+    expect(m.updatePath(p, goal.id, { title: 'Nuevo', why: 'porque' }).goals[0]).toMatchObject({ title: 'Nuevo', why: 'porque' });
+  });
+});

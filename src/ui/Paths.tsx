@@ -1,6 +1,7 @@
 // Caminos estilo Duolingo dentro del skill tree. Cada camino es una habilidad partida en pasos;
 // solo se abre el siguiente cuando superas el actual. La IA (opcional) solo propone los pasos.
 import { useState } from 'react';
+import { clampXp } from '../lib/practice';
 import type { Area, Plan, Practice } from '../types';
 import { isPlanned, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
@@ -8,7 +9,8 @@ import { dayKey } from '../lib/ids';
 import { addDays } from '../lib/plan';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
-  saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps, type PathDraft, type PathStepDraft,
+  saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps,
+  addPathStep, editPathStep, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
 } from '../lib/paths';
 
 interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
@@ -58,6 +60,8 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
   const [sel, setSel] = useState<string | null>(pr.current?.id ?? null);
   const today = dayKey(Date.now());
   const chosen = states.find((x) => x.step.id === sel);
+  const [editing, setEditing] = useState(false);
+  if (editing) return <PathEditor plan={plan} goalId={goalId} areas={areas} onPlan={onPlan} onDone={() => setEditing(false)} />;
   // Zigzag tipo Duolingo: desplazamiento horizontal suave por posición.
   const offsets = [0, 60, 90, 60, 0, -60, -90, -60];
 
@@ -66,6 +70,7 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
       <div className="row">
         <button type="button" className="ghost" onClick={onBack}>← Caminos</button>
         <span className="spacer" />
+        <button type="button" className="ghost small" onClick={() => setEditing(true)}>Editar camino</button>
         <button type="button" className="ghost small danger" onClick={() => {
           if (window.confirm(`¿Borrar el camino «${goal.title}» y su progreso?`)) {
             onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId) });
@@ -122,6 +127,59 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
           </aside>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Editar un camino: nombre, porqué, ámbito y pasos (añadir, ordenar, reescribir, quitar). Se guarda al momento. */
+function PathEditor({ plan, goalId, areas, onPlan, onDone }: { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onDone: () => void }) {
+  const goal = plan.goals.find((g) => g.id === goalId)!;
+  const steps = pathSteps(plan, goalId);
+  const [adding, setAdding] = useState('');
+  return (
+    <div className="path-view path-edit">
+      <div className="row">
+        <button type="button" className="primary" onClick={onDone}>Listo</button>
+        <span className="muted small">Los cambios se guardan solos. Cambiar un paso conserva sus prácticas y su XP.</span>
+      </div>
+      <div className="card grid-gap">
+        <label className="field"><span>Camino</span><input value={goal.title} onChange={(e) => onPlan(updatePath(plan, goalId, { title: e.target.value }))} /></label>
+        <label className="field"><span>Por qué (sale en la revisión)</span><input value={goal.why} placeholder="Para qué lo quieres" onChange={(e) => onPlan(updatePath(plan, goalId, { why: e.target.value }))} /></label>
+        <label className="field"><span>Ámbito</span>
+          <select value={goal.areaId ?? ''} onChange={(e) => onPlan(updatePath(plan, goalId, { areaId: e.target.value || null }))}>
+            <option value="">Sin ámbito</option>
+            {flatten(areas).map((a) => <option key={a.id} value={a.id}>{areaPath(areas, a.id)}</option>)}
+          </select>
+        </label>
+      </div>
+      <ol className="edit-steps">
+        {steps.map((st, i) => (
+          <li key={st.id} className="card grid-gap">
+            <div className="row">
+              <span className="label">Paso {i + 1}{st.done ? ' · superado' : ''}</span>
+              <span className="spacer" />
+              <button type="button" className="icon" title="Subir" disabled={i === 0} onClick={() => onPlan(movePathStep(plan, st.id, -1))}>↑</button>
+              <button type="button" className="icon" title="Bajar" disabled={i === steps.length - 1} onClick={() => onPlan(movePathStep(plan, st.id, 1))}>↓</button>
+              <button type="button" className="icon danger" title="Quitar" disabled={steps.length <= 1} onClick={() => {
+                if (window.confirm(`¿Quitar el paso «${st.title}»?`)) onPlan(removePathStep(plan, st.id));
+              }}>×</button>
+            </div>
+            <input value={st.title} aria-label="Título del paso" onChange={(e) => onPlan(editPathStep(plan, st.id, { title: e.target.value }))} />
+            <textarea rows={2} value={st.detail ?? ''} placeholder="Qué es y por qué va aquí" onChange={(e) => onPlan(editPathStep(plan, st.id, { detail: e.target.value || undefined }))} />
+            <div className="row wrap">
+              <label className="field grow"><span>Lo superas cuando</span><input value={st.check ?? ''} onChange={(e) => onPlan(editPathStep(plan, st.id, { check: e.target.value || undefined }))} /></label>
+              <label className="field grow"><span>Práctica de una sesión</span><input value={st.drill ?? ''} onChange={(e) => onPlan(editPathStep(plan, st.id, { drill: e.target.value || undefined }))} /></label>
+              <label className="field xp-field"><span>XP</span><input type="number" min={10} max={50} value={st.xp ?? 15}
+                onChange={(e) => onPlan(editPathStep(plan, st.id, { xp: e.target.value === '' ? undefined : Number(e.target.value) }))}
+                onBlur={() => st.xp !== undefined && st.xp !== clampXp(st.xp) && onPlan(editPathStep(plan, st.id, { xp: clampXp(st.xp) }))} /></label>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); onPlan(addPathStep(plan, goalId, adding)); setAdding(''); }}>
+        <input className="grow" value={adding} placeholder="+ Añadir paso al final" onChange={(e) => setAdding(e.target.value)} />
+        <button type="submit" className="ghost" disabled={!adding.trim()}>Añadir</button>
+      </form>
     </div>
   );
 }
