@@ -232,3 +232,38 @@ export function addStepNote(plan: Plan, stepId: string, noteId: string): Plan {
 export function removeStepNote(plan: Plan, stepId: string, noteId: string): Plan {
   return { ...plan, steps: plan.steps.map((s) => (s.id === stepId ? { ...s, notes: (s.notes ?? []).filter((x) => x !== noteId) } : s)) };
 }
+
+/**
+ * Importa varios caminos de un JSON: {"paths":[{"skill","area","why","steps":[{title,detail,check,drill,xp,done}]}]}
+ * (o un solo camino {"skill","steps"}). «area» es el id o el nombre de un ámbito. Los pasos con done=true del principio
+ * quedan superados. Se salta un camino si ya tienes otro con el mismo nombre.
+ */
+export function importPaths(p: Plan, text: string, areas: Area[], now: number): { plan: Plan; added: string[]; skipped: string[] } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error('El archivo no es un JSON válido.'); }
+  const o = raw as { paths?: unknown; steps?: unknown };
+  const list = Array.isArray(o.paths) ? o.paths : Array.isArray(o.steps) ? [o] : null;
+  if (!list) throw new Error('Falta la lista "paths".');
+  const findArea = (v: string) => areas.find((a) => a.id === v || a.name.toLowerCase() === v.toLowerCase())?.id ?? null;
+  let plan = p;
+  const added: string[] = [], skipped: string[] = [];
+  for (const item of list) {
+    const x = (item ?? {}) as Record<string, unknown>;
+    const title = str(x.skill) || str(x.title);
+    const steps = Array.isArray(x.steps) ? x.steps.map((s) => (s ?? {}) as Record<string, unknown>).filter((s) => str(s.title)) : [];
+    if (!title || steps.length < MIN_STEPS || steps.length > MAX_STEPS) { skipped.push(title || 'Sin nombre'); continue; }
+    if (plan.goals.some((g) => g.path && g.status !== 'descartada' && g.title.trim().toLowerCase() === title.toLowerCase())) { skipped.push(title); continue; }
+    const made = createPath(plan, {
+      title, areaId: findArea(str(x.area)), why: str(x.why), deadline: '',
+      steps: steps.map((s) => ({ title: str(s.title), detail: str(s.detail), check: str(s.check), drill: str(s.drill), xp: s.xp === undefined ? undefined : clampXp(s.xp) })),
+    }, now);
+    plan = made.plan;
+    for (const [i, s] of steps.entries()) {
+      if (s.done !== true) break;
+      const st = pathSteps(plan, made.goal.id)[i];
+      plan = completeStep(plan, st.id, now);
+    }
+    added.push(title);
+  }
+  return { plan, added, skipped };
+}
