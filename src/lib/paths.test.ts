@@ -120,3 +120,23 @@ describe('notas del paso', () => {
     expect(removeStepNote(p, st, 'n1').steps[0].notes).toEqual([]);
   });
 });
+
+describe('importar caminos', () => {
+  it('crea varios, marca los superados, mapea el ámbito y salta duplicados', async () => {
+    const { importPaths, pathProgress } = await import('./paths');
+    const areas = [{ id: 'fisica', name: 'Capacidad física', parentId: null, order: 0 }];
+    const json = JSON.stringify({ paths: [
+      { skill: 'HSPU', area: 'fisica', steps: [{ title: 'a', done: true }, { title: 'b', done: true }, { title: 'c' }] },
+      { skill: 'Dragon', area: 'Capacidad física', steps: [{ title: 'a' }, { title: 'b' }, { title: 'c' }] },
+      { skill: 'Corto', steps: [{ title: 'a' }] },
+    ] });
+    const r = importPaths(EMPTY_PLAN, json, areas, 1);
+    expect(r.added).toEqual(['HSPU', 'Dragon']);
+    expect(r.skipped).toEqual(['Corto']);
+    const h = r.plan.goals.find((g) => g.title === 'HSPU')!;
+    expect(h.areaId).toBe('fisica');
+    expect(pathProgress(r.plan, h.id).done).toBe(2);
+    expect(r.plan.goals.find((g) => g.title === 'Dragon')!.areaId).toBe('fisica');
+    expect(importPaths(r.plan, json, areas, 2).skipped).toContain('HSPU');
+  });
+});

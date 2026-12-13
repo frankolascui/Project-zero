@@ -12,9 +12,12 @@ interface Props {
   onRestore: (data: Data) => Promise<void>;
   /** Convierte los [[Título]] que quedaron como texto. Devuelve cuántas notas cambiaron. */
   onConvertLinks: () => Promise<number>;
+  /** Importa caminos de un JSON. Devuelve qué se añadió y qué se saltó. */
+  onImportPaths: (text: string) => { added: string[]; skipped: string[] };
 }
 
-export function ImportExport({ data, onImport, onRestore, onConvertLinks }: Props) {
+export function ImportExport({ data, onImport, onRestore, onConvertLinks, onImportPaths }: Props) {
+  const [pathMsg, setPathMsg] = useState('');
   const [preview, setPreview] = useState<Note[] | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -101,6 +104,21 @@ export function ImportExport({ data, onImport, onRestore, onConvertLinks }: Prop
             catch (e) { setMsg(`Error: ${(e as Error).message}`); } finally { setBusy(false); }
           }}>Convertir [[enlaces]] de notas ya importadas</button>
         </div>
+      </div>
+
+      <div className="card">
+        <h2>Importar caminos</h2>
+        <p className="muted small">Un archivo .json con varios caminos de una vez. Los que ya tienes con el mismo nombre se saltan.</p>
+        <input type="file" accept=".json,application/json" aria-label="Archivo de caminos" onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            try {
+              const r = onImportPaths(await f.text());
+              setPathMsg(`${r.added.length ? `Añadidos ${r.added.length}: ${r.added.join(', ')}.` : 'No se añadió ninguno.'}${r.skipped.length ? ` Saltados: ${r.skipped.join(', ')}.` : ''}`);
+            } catch (err) { setPathMsg((err as Error).message); }
+          }} />
+        {pathMsg && <p className="status">{pathMsg}</p>}
       </div>
 
       <div className="card">
