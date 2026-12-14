@@ -6,7 +6,7 @@ import { Placeholder } from '@tiptap/extension-placeholder';
 import { TaskList } from '@tiptap/extension-task-list';
 import { TaskItem } from '@tiptap/extension-task-item';
 import type { Area, Note } from '../types';
-import { KIND_LABEL, parseTags } from '../lib/notes';
+import { KIND_LABEL, cleanFolder, folderTree, parseTags } from '../lib/notes';
 import { areaPath, flatten } from '../lib/areas';
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
@@ -131,7 +131,8 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
     <article className="doc">
       <div className="doc-meta">
         <span className="kind">{KIND_LABEL[note.kind]}</span>
-        {note.folder && <span className="muted">{note.folder}</span>}
+        <datalist id="folder-list">{folderTree(links?.notes ?? []).map((f) => <option key={f.path} value={f.path} />)}</datalist>
+        <label className="folder-field muted">Carpeta <input value={note.folder} list="folder-list" placeholder="raíz" onChange={(e) => patch({ folder: e.target.value.replace(/^\/+/, '') })} onBlur={(e) => { const c = cleanFolder(e.target.value); if (c !== note.folder) patch({ folder: c }); }} /></label>
         <span className="muted">Editada {new Date(note.updatedAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}</span>
         <span className="spacer" />
         <button type="button" className="ghost" onClick={() => download(fileName(note), noteToMarkdown(note, links?.notes ?? []), 'text/markdown')}>Exportar .md</button>

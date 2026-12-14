@@ -208,6 +208,14 @@ export function App() {
     timer.current = setTimeout(flush, SAVE_DELAY);
   }, [flush]);
 
+  const changeNotes = useCallback((ns: Note[]) => {
+    setData((d) => ({ ...d, notes: ns.reduce(upsertNote, d.notes) }));
+    for (const n of ns) pending.current.set(n.id, n);
+    setStatus('saving');
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(flush, SAVE_DELAY);
+  }, [flush]);
+
   const changePlan = useCallback((plan: Plan) => {
     setData((d) => ({ ...d, plan }));
     latestPlan.current = plan;
@@ -308,7 +316,7 @@ export function App() {
 
   const selected = draft && draft.id === selectedId ? draft : data.notes.find((n) => n.id === selectedId) ?? null;
   const kind = areaFilter ? null : view === 'hoy' ? 'diario' : kindFilter;
-  const createNew = () => {
+  const createNew = (folder = '') => {
     if (kind === 'diario') {
       const { note, isNew } = journalFor(data.notes, Date.now());
       if (isNew) setDraft(note);
@@ -317,7 +325,7 @@ export function App() {
     }
     const n = kind === 'creencia'
       ? newNote('nota', Date.now(), { tags: [BELIEF_TAG], areaIds: data.areas.some((a) => a.id === 'mente') ? ['mente'] : [], html: BELIEF_TEMPLATE })
-      : newNote(kind ?? 'nota', Date.now(), { areaIds: areaFilter ? [areaFilter] : [] });
+      : newNote(kind ?? 'nota', Date.now(), { areaIds: areaFilter ? [areaFilter] : [], folder });
     setDraft(n);
     setSelectedId(n.id);
   };
@@ -369,9 +377,9 @@ export function App() {
             onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
           <NotesView title={areaFilter ? 'Notas del ámbito' : 'Notas'} kindTabs={areaFilter ? undefined : { value: kindFilter, onChange: (k) => { setKindFilter(k); setSelectedId(null); setDraft(null); } }} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
-            selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={createNew}
+            selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={(f) => createNew(f)}
             onQuickIdea={kind === 'idea' ? (text) => changeNote(newNote('idea', Date.now(), { title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })) : undefined}
-            onChange={changeNote} onDelete={deleteNote} onClearArea={() => setAreaFilter(null)}
+            onChange={changeNote} onChangeMany={changeNotes} onDelete={deleteNote} onClearArea={() => setAreaFilter(null)}
             aboveEditor={(n) => (n.kind === 'diario' && n.day ? <DayCloseBox close={excelsiorDay(exState, n.day)?.close ?? null} /> : null)} />
         )}
       </main>
