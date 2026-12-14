@@ -25,6 +25,7 @@ import { ReviewView } from './ui/Review';
 import { Base } from './ui/Base';
 import { snapshotFrom } from './lib/habits';
 import { NotesView, type NoteFilter } from './ui/NotesView';
+import { ReportCard, useReportAuto } from './ui/ReportCard';
 import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
@@ -224,6 +225,9 @@ export function App() {
     planTimer.current = setTimeout(savePlanNow, 400);
   }, [savePlanNow]);
 
+  // Informe semanal: se genera al abrir tras cerrar la semana (con los datos de Excelsior ya leídos).
+  useReportAuto({ plan: data.plan, areas: data.areas, notes: data.notes, practices, excelsior: exState, ready: boot === 'ready' && (!userId || exState !== null), onPlan: (p) => changePlan(p) });
+
   const togglePractice = async (stepId: string, day: string) => {
     if (!store) return;
     try {
@@ -358,9 +362,9 @@ export function App() {
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
         {view === 'hoy' ? (
-          <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
+          <><ReportCard plan={data.plan} /><Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => { if (v === 'ambitos') { setTreeTab('ambitos'); go('arbol'); } else { if (v === 'arbol') setTreeTab('caminos'); go(v); } }} />
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => { if (v === 'ambitos') { setTreeTab('ambitos'); go('arbol'); } else { if (v === 'arbol') setTreeTab('caminos'); go(v); } }} /></>
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} onChange={changePlan} /></>

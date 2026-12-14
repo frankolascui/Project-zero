@@ -154,7 +154,11 @@ export interface Plan {
   /** Versión de los ámbitos por defecto ya aplicada (ver AREAS_VERSION). */
   areasV?: number;
   pathsMigrated?: number;
+  /** Informes semanales ya generados (Markdown), los últimos 12. Copia en la nube del archivo que descargas. */
+  reports?: WeeklyReport[];
 }
+
+export interface WeeklyReport { week: string; md: string; at: number }
 
 export interface Data {
   notes: Note[];

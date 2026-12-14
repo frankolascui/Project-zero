@@ -5,6 +5,7 @@ import type { Data, Note } from '../types';
 import { importVault, isNoteFile, onlyNew, type VaultFile } from '../lib/obsidian';
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
+import { ReportCard } from './ReportCard';
 
 interface Props {
   data: Data;
@@ -85,6 +86,8 @@ export function ImportExport({ data, onImport, onRestore, onConvertLinks, onImpo
         <h1>Ajustes · importar y exportar</h1>
         <p className="muted">Tus notas son tuyas: entran desde Obsidian y salen en Markdown cuando quieras.</p>
       </header>
+
+      <ReportCard plan={data.plan} full />
 
       <div className="card">
         <h2>Importar vault de Obsidian</h2>
