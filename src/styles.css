@@ -351,3 +351,11 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .step-notes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .step-notes .icon { padding: 0 8px; }
 .doc { grid-template-columns: minmax(0, 1fr); }
+
+/* Carpetas de Notas (árbol plano con sangría) */
+.folders { display: flex; flex-direction: column; gap: 1px; max-height: 220px; overflow: auto; padding: 2px 0; }
+.folder { display: flex; justify-content: space-between; gap: 8px; text-align: left; font-size: 13px; padding: 3px 8px; border: 0; background: none; color: var(--ink-2); border-radius: 6px; }
+.folder:hover { background: var(--accent-dim); }
+.folder.on { color: var(--ink); background: var(--accent-dim); }
+.folder-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.folder-field input { width: 150px; font-size: 12px; padding: 2px 6px; }

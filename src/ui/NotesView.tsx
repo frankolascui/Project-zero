@@ -1,7 +1,7 @@
 // Lista + documento: a la izquierda buscas y eliges, a la derecha escribes.
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Area, Note, NoteKind } from '../types';
-import { BELIEF_TAG, KIND_LABEL, excerpt, folders, searchNotes, sortNotes } from '../lib/notes';
+import { BELIEF_TAG, KIND_LABEL, cleanFolder, excerpt, folderTree, inFolder, renameFolder, searchNotes, sortNotes } from '../lib/notes';
 import { areaPath } from '../lib/areas';
 import { Editor } from './Editor';
 
@@ -13,9 +13,11 @@ interface Props {
   areas: Area[];
   selected: Note | null;
   onSelect: (n: Note) => void;
-  onNew: () => void;
+  onNew: (folder?: string) => void;
   onQuickIdea?: (text: string) => void;
   onChange: (n: Note) => void;
+  /** Cambia varias notas a la vez (renombrar o mover una carpeta). */
+  onChangeMany: (ns: Note[]) => void;
   onDelete: (n: Note) => void;
   onClearArea: () => void;
   /** Encima del editor (p. ej. el cierre del día de Excelsior en una entrada de diario). */
@@ -33,15 +35,21 @@ export function NotesView(p: Props) {
   const [folder, setFolder] = useState('');
   const [idea, setIdea] = useState('');
   const scoped = useMemo(() => p.notes.filter((n) => (!p.kind || (p.kind === 'creencia' ? n.tags.includes(BELIEF_TAG) : n.kind === p.kind)) && (!p.areaId || n.areaIds.includes(p.areaId))), [p.notes, p.kind, p.areaId]);
-  const list = useMemo(() => sortNotes(searchNotes(scoped.filter((n) => !folder || n.folder === folder), q)), [scoped, q, folder]);
-  const allFolders = useMemo(() => folders(scoped), [scoped]);
+  const list = useMemo(() => sortNotes(searchNotes(scoped.filter((n) => inFolder(n, folder)), q)), [scoped, q, folder]);
+  const tree = useMemo(() => folderTree(scoped), [scoped]);
+  const moveFolder = () => {
+    const to = window.prompt('Nuevo nombre o ruta de la carpeta (usa / para subcarpetas; vacío = sacarla a la raíz).', folder);
+    if (to === null) return;
+    const changed = renameFolder(p.notes, folder, to, Date.now());
+    if (changed.length) { p.onChangeMany(changed); setFolder(cleanFolder(to)); }
+  };
 
   return (
     <section className="split">
       <aside className="list">
         <div className="list-head">
           <h1>{p.title}</h1>
-          <button type="button" className="primary" onClick={p.onNew}>+ Nueva</button>
+          <button type="button" className="primary" onClick={() => p.onNew(folder)}>+ Nueva</button>
         </div>
         {p.kindTabs && (
           <div className="chips kind-tabs">
@@ -59,11 +67,16 @@ export function NotesView(p: Props) {
           </form>
         )}
         <input className="search" value={q} placeholder="Buscar…" onChange={(e) => setQ(e.target.value)} />
-        {allFolders.length > 0 && (
-          <select className="search" value={folder} onChange={(e) => setFolder(e.target.value)}>
-            <option value="">Todas las carpetas</option>
-            {allFolders.map((f) => <option key={f} value={f}>{f}</option>)}
-          </select>
+        {tree.length > 0 && (
+          <nav className="folders" aria-label="Carpetas">
+            <button type="button" className={`folder${folder === '' ? ' on' : ''}`} onClick={() => setFolder('')}>Todas las carpetas</button>
+            {tree.map((f) => (
+              <button type="button" key={f.path} className={`folder${folder === f.path ? ' on' : ''}`} style={{ paddingLeft: 8 + f.depth * 14 }} onClick={() => setFolder(f.path)} title={f.path}>
+                <span>{f.name}</span><span className="muted">{f.count}</span>
+              </button>
+            ))}
+            {folder && <button type="button" className="link" onClick={moveFolder}>Renombrar o mover «{folder}»</button>}
+          </nav>
         )}
         <p className="muted small">{list.length === 1 ? '1 nota' : `${list.length} notas`}</p>
         <ul className="items">

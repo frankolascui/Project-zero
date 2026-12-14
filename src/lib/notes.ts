@@ -70,6 +70,45 @@ export function folders(notes: Note[]): string[] {
   return [...new Set(notes.map((n) => n.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
 }
 
+/** Ruta de carpeta limpia: sin barras repetidas ni a los lados, sin espacios sobrantes («a // b/» → «a/b»). */
+export function cleanFolder(input: string): string {
+  return input.split('/').map((p) => p.trim()).filter(Boolean).join('/');
+}
+
+/** ¿La nota está en esa carpeta o en una de sus subcarpetas? Carpeta vacía = todas. */
+export function inFolder(n: Note, folder: string): boolean {
+  return !folder || n.folder === folder || n.folder.startsWith(`${folder}/`);
+}
+
+export interface FolderNode { path: string; name: string; depth: number; count: number }
+
+/** Árbol plano de carpetas (con sus carpetas padre aunque no tengan notas propias). `count` incluye las subcarpetas. */
+export function folderTree(notes: Note[]): FolderNode[] {
+  const paths = new Set<string>();
+  for (const n of notes) {
+    const parts = cleanFolder(n.folder).split('/').filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) paths.add(parts.slice(0, i).join('/'));
+  }
+  const byParts = (a: string, b: string) => {
+    const x = a.split('/'), y = b.split('/');
+    for (let k = 0; k < Math.min(x.length, y.length); k++) { const c = x[k].localeCompare(y[k], 'es'); if (c) return c; }
+    return x.length - y.length;
+  };
+  const sorted = [...paths].sort(byParts);
+  return sorted.map((path) => {
+    const parts = path.split('/');
+    return { path, name: parts[parts.length - 1], depth: parts.length - 1, count: notes.filter((n) => inFolder(n, path)).length };
+  });
+}
+
+/** Renombra o mueve una carpeta (y todo lo que cuelga de ella). Devuelve solo las notas cambiadas; vacío si no procede. */
+export function renameFolder(notes: Note[], from: string, to: string, now: number): Note[] {
+  const dest = cleanFolder(to);
+  if (!from || dest === from || dest.startsWith(`${from}/`)) return [];
+  return notes.filter((n) => inFolder(n, from)).map((n) => ({ ...n, folder: dest + n.folder.slice(from.length), updatedAt: now }))
+    .map((n) => ({ ...n, folder: n.folder.replace(/^\//, '') }));
+}
+
 /** Etiquetas a partir de lo que escribe el usuario: «salud, #ideas  foco» → [salud, ideas, foco]. */
 export function parseTags(input: string): string[] {
   return [...new Set(input.split(/[,\s]+/).map((t) => t.replace(/^#/, '').trim()).filter(Boolean))];
