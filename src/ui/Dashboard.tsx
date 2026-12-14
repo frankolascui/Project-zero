@@ -92,7 +92,7 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
 
           <div className={`card review-card${reviewDue ? ' due' : ''}`}>
             <p className="label">Revisión semanal</p>
-            <p className="muted small">{reviewDue ? 'Toca revisar la semana pasada: qué tal tus caminos.' : 'Lee la revisión de Excelsior y apunta cómo van tus caminos.'}</p>
+            <p className="muted small">{reviewDue ? 'Toca revisar la semana pasada: qué funcionó y qué cambias.' : 'Haz la revisión de la semana con tus datos de Excelsior.'}</p>
             <div className="row"><button type="button" className={reviewDue ? 'primary' : 'ghost'} onClick={() => go('revision')}>Abrir revisión</button></div>
           </div>
 

@@ -1,16 +1,19 @@
-// Revisión semanal: la de verdad vive en Excelsior (qué funcionó, qué falló, qué cambias). Aquí se lee
-// y solo se añade una nota por camino: ¿avanzo de paso?, ¿sigue teniendo sentido? Se guarda sola.
+// Revisión semanal: vive aquí (qué funcionó, qué no, qué cambias). Los datos de la semana se leen de Excelsior (hábitos,
+// Deep Work, metas medibles) en solo lectura. Se guarda sola. Las revisiones viejas de Excelsior se siguen viendo.
 import { useEffect, useRef, useState } from 'react';
-import type { Area, Plan, Practice } from '../types';
+import type { Area, Plan, Practice, Review } from '../types';
 import { addDays, mondayOf, reviewOf, saveReview } from '../lib/plan';
 import { areaPath } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { pathProgress } from '../lib/paths';
 import { excelsiorReview } from '../lib/excelsior';
+import { hm, weekData } from '../lib/weekdata';
 
 interface Props { plan: Plan; areas: Area[]; practices: Practice[]; excelsior: unknown; onChange: (p: Plan) => void }
 const label = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-const VERDICT = { si: 'sí', medias: 'a medias', no: 'no' } as const;
+const VERDICTS = [['si', 'Sí, me lo quedo'], ['medias', 'A medias'], ['no', 'No, lo cambio']] as const;
+type Form = { worked: string; failed: string; change: string; focus: string; prevVerdict?: Review['prevVerdict'] };
+const formOf = (r?: Review): Form => ({ worked: r?.worked ?? '', failed: r?.failed ?? '', change: r?.change ?? r?.adjust ?? '', focus: r?.focus ?? '', prevVerdict: r?.prevVerdict });
 
 export function ReviewView({ plan, areas, practices, excelsior, onChange }: Props) {
   const today = dayKey(Date.now());
@@ -18,28 +21,28 @@ export function ReviewView({ plan, areas, practices, excelsior, onChange }: Prop
   const end = addDays(week, 6);
   const saved = reviewOf(plan, week);
   const [notes, setNotes] = useState<Record<string, string>>(saved?.perGoal ?? {});
-  const ex = excelsiorReview(excelsior, week);
+  const [form, setForm] = useState<Form>(formOf(saved));
+  const exOld = !saved ? excelsiorReview(excelsior, week) : null;
+  const data = weekData(excelsior, week);
   const paths = plan.goals.filter((g) => g.path && g.status === 'activa');
+  const prevWeek = addDays(week, -7);
+  const prevChange = reviewOf(plan, prevWeek)?.change ?? reviewOf(plan, prevWeek)?.adjust ?? excelsiorReview(excelsior, prevWeek)?.change;
 
   // Autoguardado: 800 ms después de dejar de escribir, y al cambiar de semana o salir.
-  const latest = useRef({ plan, week, notes, dirty: false });
-  latest.current = { ...latest.current, plan, week, notes };
+  const latest = useRef({ plan, week, notes, form, dirty: false });
+  latest.current = { ...latest.current, plan, week, notes, form };
   const save = () => {
-    const { plan: p, week: w, notes: n, dirty } = latest.current;
+    const { plan: p, week: w, notes: n, form: f, dirty } = latest.current;
     if (!dirty) return;
     latest.current.dirty = false;
-    const old = reviewOf(p, w);
-    onChange(saveReview(p, { week: w, worked: old?.worked ?? '', failed: old?.failed ?? '', adjust: old?.adjust ?? '', perGoal: n }, Date.now()));
+    onChange(saveReview(p, { week: w, worked: f.worked, failed: f.failed, adjust: '', change: f.change, focus: f.focus, prevVerdict: f.prevVerdict, perGoal: n }, Date.now()));
   };
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); save(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const edit = (goalId: string, text: string) => {
-    setNotes((n) => ({ ...n, [goalId]: text }));
-    latest.current.dirty = true;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(save, 800);
-  };
-  const load = (w: string) => { save(); setWeek(w); setNotes(reviewOf(plan, w)?.perGoal ?? {}); };
+  const touch = () => { latest.current.dirty = true; if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(save, 800); };
+  const edit = (goalId: string, text: string) => { setNotes((n) => ({ ...n, [goalId]: text })); touch(); };
+  const field = (k: keyof Omit<Form, 'prevVerdict'>, v: string) => { setForm((f) => ({ ...f, [k]: v })); touch(); };
+  const load = (w: string) => { save(); const r = reviewOf(plan, w); setWeek(w); setNotes(r?.perGoal ?? {}); setForm(formOf(r)); };
 
   return (
     <section className="page">
@@ -53,22 +56,38 @@ export function ReviewView({ plan, areas, practices, excelsior, onChange }: Prop
       </header>
 
       <div className="card">
-        <p className="label">Revisión de Excelsior</p>
-        {ex ? (
+        <p className="label">Datos de la semana (de Excelsior)</p>
+        {data ? (
           <div className="grid-gap small">
-            {ex.prevVerdict && <p><span className="muted">¿Sirvió el cambio anterior? </span>{VERDICT[ex.prevVerdict]}</p>}
-            {ex.worked && <p><span className="muted">Funcionó: </span>{ex.worked}</p>}
-            {ex.failed && <p><span className="muted">No funcionó: </span>{ex.failed}</p>}
-            {ex.change && <p><span className="muted">Cambio para la semana siguiente: </span>{ex.change}</p>}
-            {ex.focus && <p><span className="muted">Lo importante: </span>{ex.focus}</p>}
+            <p><span className="muted">Deep Work: </span>{hm(data.deepWork.minutes)} en {data.deepWork.sessions} {data.deepWork.sessions === 1 ? 'sesión' : 'sesiones'}{data.deepWork.focusPct !== null ? ` · foco medio ${data.deepWork.focusPct} %` : ''}</p>
+            {data.habits.length > 0 && <p><span className="muted">Hábitos: </span>{data.habits.map((h) => `${h.name} ${h.done}/${h.target}`).join(' · ')}</p>}
+            {data.goals.length > 0 && <p><span className="muted">Medibles: </span>{data.goals.map((g) => `${g.name} ${g.current}${g.unit ? ` ${g.unit}` : ''} (meta ${g.target})`).join(' · ')}</p>}
           </div>
-        ) : <p className="muted small">{excelsior ? 'Esta semana aún no tiene revisión en Excelsior. Hazla allí.' : 'La revisión semanal se hace en Excelsior. Entra con tu cuenta para verla aquí.'}</p>}
-        {saved && (saved.worked || saved.failed || saved.adjust) && (
+        ) : <p className="muted small">Entra con tu cuenta para ver aquí los hábitos, el Deep Work y lo medible de Excelsior.</p>}
+      </div>
+
+      <div className="card grid-gap">
+        {prevChange && (
           <div className="grid-gap small">
-            <p className="muted">Revisión antigua de SSS</p>
-            {saved.worked && <p><span className="muted">Funcionó: </span>{saved.worked}</p>}
-            {saved.failed && <p><span className="muted">No funcionó: </span>{saved.failed}</p>}
-            {saved.adjust && <p><span className="muted">Ajuste: </span>{saved.adjust}</p>}
+            <p><span className="muted">Cambio que probabas: </span>{prevChange}</p>
+            <div className="chips">
+              {VERDICTS.map(([v, name]) => (
+                <button type="button" key={v} className={`chip${form.prevVerdict === v ? ' on' : ''}`} onClick={() => { setForm((f) => ({ ...f, prevVerdict: v })); touch(); }}>{name}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <label className="small">Qué funcionó<textarea rows={2} maxLength={400} value={form.worked} onChange={(e) => field('worked', e.target.value)} onBlur={save} /></label>
+        <label className="small">Qué no funcionó<textarea rows={2} maxLength={400} value={form.failed} onChange={(e) => field('failed', e.target.value)} onBlur={save} /></label>
+        <label className="small">Un cambio para la semana siguiente<textarea rows={2} maxLength={200} value={form.change} onChange={(e) => field('change', e.target.value)} onBlur={save} /></label>
+        <label className="small">Lo más importante de la semana siguiente<textarea rows={2} maxLength={200} value={form.focus} onChange={(e) => field('focus', e.target.value)} onBlur={save} /></label>
+        {exOld && (exOld.worked || exOld.failed || exOld.change) && (
+          <div className="grid-gap small">
+            <p className="muted">Revisión de esa semana hecha en Excelsior (antigua)</p>
+            {exOld.worked && <p><span className="muted">Funcionó: </span>{exOld.worked}</p>}
+            {exOld.failed && <p><span className="muted">No funcionó: </span>{exOld.failed}</p>}
+            {exOld.change && <p><span className="muted">Cambio: </span>{exOld.change}</p>}
+            {exOld.focus && <p><span className="muted">Lo importante: </span>{exOld.focus}</p>}
           </div>
         )}
       </div>
