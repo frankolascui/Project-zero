@@ -108,7 +108,14 @@ export interface Review {
   week: string; // lunes YYYY-MM-DD
   worked: string;
   failed: string;
+  /** Revisiones antiguas: «ajuste». Las nuevas usan `change`. */
   adjust: string;
+  /** El cambio que pruebas la semana siguiente. */
+  change?: string;
+  /** Lo más importante de la semana que empieza. */
+  focus?: string;
+  /** ¿Sirvió el cambio de la semana anterior? */
+  prevVerdict?: 'si' | 'medias' | 'no';
   perGoal: Record<string, string>; // goalId → nota de la revisión
   at: number;
 }
