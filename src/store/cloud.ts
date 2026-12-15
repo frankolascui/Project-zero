@@ -45,7 +45,8 @@ export async function verifyCode(email: string, code: string): Promise<string | 
   return error ? friendly(error, 'verify') : null;
 }
 
-export const signOut = () => sb().auth.signOut();
+// Solo este navegador: sin scope, Supabase cierra la sesión en todas partes (también en Excelsior y otros dispositivos).
+export const signOut = () => sb().auth.signOut({ scope: 'local' });
 
 const BATCH = 200;
 
