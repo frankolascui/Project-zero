@@ -3,6 +3,9 @@
 import { useState } from 'react';
 import { clampXp } from '../lib/practice';
 import { useNoteLinks } from './NoteLinks';
+import { Icon } from './Icon';
+import type { StepState } from '../lib/paths';
+import type { Step } from '../types';
 import type { Area, Plan, Practice } from '../types';
 import { isPlanned, practicesOn, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
@@ -121,8 +124,6 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
   const chosen = states.find((x) => x.step.id === sel);
   const [editing, setEditing] = useState(false);
   if (editing) return <PathEditor plan={plan} goalId={goalId} areas={areas} onPlan={onPlan} onDone={() => setEditing(false)} />;
-  // Zigzag tipo Duolingo: desplazamiento horizontal suave por posición.
-  const offsets = [0, 60, 90, 60, 0, -60, -90, -60];
 
   return (
     <div className="path-view">
@@ -141,21 +142,14 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
       <header className="path-head">
         <span className="label">{goal.areaId ? areaPath(areas, goal.areaId) : 'Sin ámbito'}</span>
         <h1>{goal.title}</h1>
-        <span className="muted">{pr.done}/{pr.total} pasos{goal.status === 'cumplida' ? ' · Completado' : ''}</span>
+        <div className="path-progress" role="progressbar" aria-valuemin={0} aria-valuemax={pr.total} aria-valuenow={pr.done}>
+          <div className="bar"><div className="fill" style={{ width: `${pr.total ? (pr.done / pr.total) * 100 : 0}%` }} /></div>
+          <span className="muted small">{goal.status === 'cumplida' ? 'Completado' : `${pr.done} de ${pr.total} pasos`}</span>
+        </div>
         <XpButton plan={plan} goalId={goalId} onPlan={onPlan} />
       </header>
       <div className="path-body">
-        <ol className="path-map">
-          {states.map(({ step, state }, i) => (
-            <li key={step.id} style={{ transform: `translateX(${offsets[i % offsets.length]}px)` }}>
-              <button type="button" className={`path-node ${state}${sel === step.id ? ' sel' : ''}${i === states.length - 1 ? ' final' : ''}`}
-                onClick={() => setSel(step.id)} title={step.title} aria-label={`${i + 1}. ${step.title} (${state})`}>
-                {state === 'hecho' ? '✓' : state === 'bloqueado' ? '🔒' : i === states.length - 1 ? '★' : i + 1}
-              </button>
-              <span className={`path-node-label ${state}`}>{step.title}</span>
-            </li>
-          ))}
-        </ol>
+        <PathTrack states={states} sel={sel} onSelect={(id) => { setSel(id); if (window.matchMedia('(max-width: 860px)').matches) requestAnimationFrame(() => document.querySelector('.path-step')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }} />
         {chosen && (
           <aside className="card path-step">
             <span className="label">Paso {chosen.step.order + 1} de {states.length} · {chosen.state === 'hecho' ? 'Superado' : chosen.state === 'actual' ? 'Ahora' : 'Bloqueado'}</span>
@@ -167,7 +161,8 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
             <StepNotes plan={plan} onPlan={onPlan} goalTitle={goal.title} areaId={goal.areaId ?? null} stepId={chosen.step.id} stepTitle={chosen.step.title} />
             <p className="muted small">{chosen.step.xp ?? 15} XP en Excelsior por práctica · practicado {timesPracticed(practices, chosen.step.id)} {timesPracticed(practices, chosen.step.id) === 1 ? 'vez' : 'veces'}</p>
             {chosen.state === 'actual' && (
-              <div className="row wrap">
+              <div className="step-actions">
+                <div className="step-plan">
                 <button type="button" className={isPlanned(practices, chosen.step.id, today) ? 'ghost' : 'teal'} onClick={() => onPractice(chosen.step.id, today)}
                   title={isPlanned(practices, chosen.step.id, today) ? 'Quitar de Hoy' : 'Llevar a Hoy (aquí y en Excelsior)'}>
                   {isPlanned(practices, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
@@ -175,8 +170,8 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
                 <button type="button" className="ghost" onClick={() => onPractice(chosen.step.id, addDays(today, 1))}>
                   {isPlanned(practices, chosen.step.id, addDays(today, 1)) ? 'Mañana ✓' : 'Mañana'}
                 </button>
-                <span className="spacer" />
-                <button type="button" className="primary" onClick={() => {
+                </div>
+                <button type="button" className="primary step-pass" onClick={() => {
                   const p = completeStep(plan, chosen.step.id, Date.now());
                   onPlan(p);
                   setSel(pathProgress(p, goalId).current?.id ?? chosen.step.id);
@@ -188,6 +183,42 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
           </aside>
         )}
       </div>
+    </div>
+  );
+}
+
+// Mapa en zigzag: nodos unidos por una línea; tramo recorrido en color, el resto discontinuo.
+const ROW = 104, NODE = 64, FINAL = 80, SWAY = [0, 56, 84, 56, 0, -56, -84, -56], W = 320;
+
+function PathTrack({ states, sel, onSelect }: { states: { step: Step; state: StepState }[]; sel: string | null; onSelect: (id: string) => void }) {
+  const last = states.length - 1;
+  const pts = states.map((_, i) => ({ x: W / 2 + SWAY[i % SWAY.length], y: i * ROW + FINAL / 2 }));
+  const seg = (i: number) => {
+    const a = pts[i], b = pts[i + 1], m = (a.y + b.y) / 2;
+    return `M${a.x} ${a.y} C${a.x} ${m} ${b.x} ${m} ${b.x} ${b.y}`;
+  };
+  const height = last * ROW + FINAL + 8;
+  return (
+    <div className="path-track" style={{ width: W, height }}>
+      <svg className="path-line" width={W} height={height} aria-hidden="true">
+        {pts.slice(0, -1).map((_, i) => (
+          <path key={i} d={seg(i)} className={states[i + 1].state === 'bloqueado' ? 'todo' : 'walked'} />
+        ))}
+      </svg>
+      <ol className="path-map">
+        {states.map(({ step, state }, i) => {
+          const final = i === last, size = final ? FINAL : NODE;
+          return (
+            <li key={step.id} style={{ left: pts[i].x, top: pts[i].y - size / 2 }}>
+              <button type="button" className={`path-node ${state}${sel === step.id ? ' sel' : ''}${final ? ' final' : ''}`}
+                onClick={() => onSelect(step.id)} title={step.title} aria-label={`${i + 1}. ${step.title} (${state})`} aria-pressed={sel === step.id}>
+                {state === 'hecho' ? <Icon name={final ? 'star' : 'check'} /> : state === 'bloqueado' ? <Icon name={final ? 'star' : 'lock'} /> : final ? <Icon name="star" /> : <span className="path-num">{i + 1}</span>}
+              </button>
+              <span className={`path-node-label ${state} ${SWAY[i % SWAY.length] > 0 ? 'to-left' : 'to-right'}`}>{step.title}</span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
