@@ -25,8 +25,7 @@ export function Login({ onLocal }: { onLocal: () => void }) {
   return (
     <main className="login">
       <div className="login-box">
-        <p className="brand">SSS</p>
-        <h1>Straight Seven</h1>
+        <h1>Project Zero</h1>
         <p className="muted">Tu segundo cerebro: notas, diario y skill tree.</p>
         {step === 'email' ? (
           <form onSubmit={(e) => { e.preventDefault(); send(); }}>
