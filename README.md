@@ -1,4 +1,4 @@
-# SSS · Straight Seven
+# Project Zero (antes SSS · Straight Seven)
 
 Segundo cerebro personal: **diario**, **notas**, **ideas** y **skill tree**. Es la parte interna del sistema; lo externo (qué hacer ahora, organización, deep work) sigue en Excelsior.
 
