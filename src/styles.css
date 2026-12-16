@@ -298,21 +298,9 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .path-card:hover { border-color: var(--ink-3); }
 .path-title { font-size: 20px; }
 .path-view { display: grid; gap: 16px; }
-.path-head h1 { margin: 4px 0; font-size: 32px; font-weight: 800; }
+.path-head { display: grid; gap: 8px; }
+.path-head h1 { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -0.01em; }
 .path-body { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(280px, 380px); gap: 24px; align-items: start; }
-.path-map { list-style: none; margin: 0; padding: 12px 0 40px; display: grid; justify-items: center; gap: 22px; }
-.path-map li { display: grid; justify-items: center; gap: 6px; }
-.path-node { width: 72px; height: 72px; border-radius: 50%; font-size: 22px; font-weight: 800; border: 0; display: grid; place-items: center; transition: transform .12s; }
-.path-node:hover { transform: translateY(-2px); }
-.path-node.hecho { background: var(--accent); color: #04211d; box-shadow: 0 6px 0 #138f80; }
-.path-node.actual { background: #f3f4f6; color: #050607; box-shadow: 0 6px 0 #9aa0aa, 0 0 0 6px rgba(45,212,191,.25); animation: pulse 2s infinite; }
-.path-node.bloqueado { background: #1b1e23; color: var(--ink-3); box-shadow: 0 6px 0 #0f1114; font-size: 18px; }
-.path-node.final { width: 88px; height: 88px; font-size: 30px; }
-.path-node.final.bloqueado { background: #2a2410; color: #facc15; box-shadow: 0 6px 0 #17130a; }
-.path-node.sel { outline: 2px solid var(--accent); outline-offset: 6px; }
-.path-node-label { font-size: 12px; color: var(--ink-2); max-width: 160px; text-align: center; }
-.path-node-label.bloqueado { color: var(--ink-3); }
-@keyframes pulse { 0%,100% { box-shadow: 0 6px 0 #9aa0aa, 0 0 0 6px rgba(45,212,191,.25); } 50% { box-shadow: 0 6px 0 #9aa0aa, 0 0 0 12px rgba(45,212,191,.08); } }
 .path-step { position: sticky; top: 20px; }
 .path-step p { margin: 0; line-height: 1.5; }
 .path-step-title { color: var(--ink); font-size: 22px; letter-spacing: 0; text-transform: none; margin: 0; font-weight: 700; }
@@ -407,6 +395,54 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .folder-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .folder-field input { width: 150px; font-size: 12px; padding: 2px 6px; }
 
+/* ---------- Mapa del camino ---------- */
+.page:has(.path-view) > .page-head { display: none; }
+.path-progress { display: flex; align-items: center; gap: 12px; max-width: 360px; }
+.path-progress .bar { flex: 1; height: 4px; }
+.path-progress .fill { transition: width .4s ease; }
+.path-body { grid-template-columns: minmax(320px, 1fr) minmax(300px, 380px); }
+.path-track { position: relative; margin: 8px auto 0; }
+.path-line { position: absolute; inset: 0; overflow: visible; }
+.path-line path { fill: none; stroke-width: 3; stroke-linecap: round; }
+.path-line .walked { stroke: var(--accent); opacity: .55; }
+.path-line .todo { stroke: var(--line-2); stroke-dasharray: 2 9; }
+.path-map { list-style: none; margin: 0; padding: 0; position: absolute; inset: 0; }
+.path-map li { position: absolute; transform: translateX(-50%); }
+.path-node { width: 64px; height: 64px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line-2); display: grid; place-items: center; background: var(--panel-solid); color: var(--ink-3); transition: transform .15s ease, border-color .15s, box-shadow .15s; }
+.path-node svg { width: 24px; height: 24px; }
+.path-node:hover { transform: scale(1.06); border-color: var(--ink-3); }
+.path-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.path-num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.path-node.hecho { background: var(--accent); border-color: var(--accent); color: #04211d; }
+.path-node.hecho svg { stroke-width: 2.4; }
+.path-node.actual { background: var(--ink); border-color: var(--ink); color: var(--bg); box-shadow: 0 0 0 6px rgba(45,212,191,.18); animation: pathPulse 2.4s ease-in-out infinite; }
+.path-node.bloqueado svg { width: 20px; height: 20px; opacity: .8; }
+.path-node.final { width: 80px; height: 80px; }
+.path-node.final svg { width: 30px; height: 30px; }
+.path-node.final.bloqueado { color: rgba(250,204,21,.55); border-color: rgba(250,204,21,.25); }
+.path-node.final.actual { background: #facc15; border-color: #facc15; color: #2a2108; box-shadow: 0 0 0 6px rgba(250,204,21,.18); animation: none; }
+.path-node.final.hecho { background: #facc15; border-color: #facc15; color: #2a2108; }
+.path-node.sel { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent); animation: none; }
+.path-node.final.sel { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px #facc15; }
+.path-node-label { position: absolute; top: 50%; transform: translateY(-50%); width: max-content; max-width: 132px; font-size: 13px; line-height: 1.3; color: var(--ink-2); pointer-events: none; }
+.path-node-label.to-right { left: calc(100% + 14px); text-align: left; }
+.path-node-label.to-left { right: calc(100% + 14px); text-align: right; }
+.path-node-label.actual { color: var(--ink); font-weight: 600; }
+.path-node-label.bloqueado { color: var(--ink-3); }
+@keyframes pathPulse { 0%, 100% { box-shadow: 0 0 0 6px rgba(45,212,191,.18); } 50% { box-shadow: 0 0 0 11px rgba(45,212,191,.05); } }
+@media (prefers-reduced-motion: reduce) { .path-node.actual { animation: none; } .path-node { transition: none; } }
+.step-actions { display: grid; gap: 10px; padding-top: 4px; }
+.step-plan { display: flex; gap: 8px; }
+.step-plan button { flex: 1; }
+.step-pass { width: 100%; }
+.skill.done { color: inherit; text-decoration: none; }
+.skill.done .skill-ring text { fill: var(--accent); }
+@media (max-width: 860px) { .path-body { grid-template-columns: 1fr; } .path-track { transform-origin: top center; } }
+@media (max-width: 360px) { .path-track { transform: scale(.9); } }
+.path-track { margin-bottom: 24px; }
+.skill { transition: border-color .15s, transform .15s; }
+.skill:hover { transform: translateY(-1px); }
+.path-node.final.hecho svg path { fill: currentColor; }
 /* Botones que son filas o tarjetas (listas, caminos, carpetas): contenido a la izquierda y sin altura mínima. */
 .item, .node-name, .banner, .goal-head, .path-card, .skill, .wiki-pop button { justify-content: flex-start; justify-items: start; min-height: 0; }
 .folder { min-height: 0; }
