@@ -34,17 +34,19 @@ async function put(key: string, value: unknown): Promise<void> {
   });
 }
 
-export function localStore(): Store {
+/** `withNotes: false` = las notas viven en otro sitio (modo carpeta). */
+export function localStore(withNotes = true): Store {
   let notes: Note[] = [];
   return {
     kind: 'local',
     async load(): Promise<Data> {
-      notes = (await get<Note[]>('notes')) ?? [];
+      notes = withNotes ? (await get<Note[]>('notes')) ?? [] : [];
       const areas = (await get<Area[]>('areas')) ?? DEFAULT_AREAS;
       const plan = { ...EMPTY_PLAN, ...((await get<Plan>('plan')) ?? {}) };
       return { notes, areas, plan };
     },
     async saveNotes(changed) {
+      if (!withNotes) return []; // nunca pisar las notas guardadas aquí con una lista parcial
       const byId = new Map(notes.map((n) => [n.id, n]));
       for (const n of changed) byId.set(n.id, n);
       notes = [...byId.values()];
@@ -52,6 +54,7 @@ export function localStore(): Store {
       return [];
     },
     async deleteNote(id) {
+      if (!withNotes) return;
       notes = notes.filter((n) => n.id !== id);
       await put('notes', notes);
     },
