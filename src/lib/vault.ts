@@ -19,6 +19,7 @@ const idb = async <T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReq
   return new Promise<T>((res, rej) => { const q = f(db.transaction(STORE, mode).objectStore(STORE)); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
 };
 
+export type VaultDir = Dir;
 export async function savedVault(): Promise<Dir | null> {
   try { return ((await idb('readonly', (s) => s.get(KEY))) as Dir | undefined) ?? null; } catch { return null; }
 }
@@ -48,5 +49,13 @@ export async function writeToVault(dir: Dir, name: string, text: string, ask: bo
     await w.write(text);
     await w.close();
     return true;
+  } catch { return false; }
+}
+
+/** Pide permiso de escritura (solo desde un clic). */
+export async function askVault(dir: Dir): Promise<boolean> {
+  try {
+    if ((await dir.queryPermission?.({ mode: 'readwrite' })) === 'granted') return true;
+    return (await dir.requestPermission?.({ mode: 'readwrite' })) === 'granted';
   } catch { return false; }
 }

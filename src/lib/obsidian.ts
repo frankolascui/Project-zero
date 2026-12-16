@@ -44,9 +44,25 @@ export function inlineTags(body: string): string[] {
   return [...out];
 }
 
+/** «- [ ] tarea» de Markdown → lista de tareas del editor (TipTap). */
+function taskLists(html: string): string {
+  if (!html.includes('type="checkbox"')) return html;
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  for (const box of [...doc.querySelectorAll('li > input[type="checkbox"]:first-child, li > p:first-child > input[type="checkbox"]:first-child')]) {
+    const li = box.closest('li')!;
+    li.setAttribute('data-type', 'taskItem');
+    li.setAttribute('data-checked', String((box as HTMLInputElement).hasAttribute('checked')));
+    box.parentElement?.closest('ul')?.setAttribute('data-type', 'taskList');
+    const next = box.nextSibling;
+    if (next && next.nodeType === 3) next.textContent = (next.textContent ?? '').replace(/^\s+/, '');
+    box.remove();
+  }
+  return doc.body.innerHTML;
+}
+
 export function markdownToHtml(md: string): string {
   const html = marked.parse(md, { async: false, gfm: true, breaks: true }) as string;
-  return DOMPurify.sanitize(html);
+  return taskLists(DOMPurify.sanitize(html));
 }
 
 export function fileToNote(f: VaultFile): Note {
