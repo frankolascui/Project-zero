@@ -387,3 +387,15 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .folder { min-height: 0; }
 .path-card { display: grid; align-content: start; }
 .tool { min-height: 30px; }
+
+/* Rutina de gym: tabla editable, ancha y con scroll lateral en móvil */
+.routine { display: grid; gap: 12px; }
+.routine-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); }
+.routine-table { border-collapse: collapse; table-layout: fixed; min-width: 1060px; width: 100%; font-size: 13px; }
+.routine-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-2); padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.routine-table td { padding: 2px; border-bottom: 1px solid var(--line); }
+.routine-table tr:last-child td { border-bottom: 0; }
+.routine-table input, .routine-table select { width: 100%; min-height: 30px; background: none; border: 1px solid transparent; border-radius: 6px; padding: 0 6px; }
+.routine-table input:hover, .routine-table select:hover { border-color: var(--line-2); }
+.routine-table input:focus, .routine-table select:focus { border-color: var(--accent); outline: none; background: var(--bg); }
+.routine-import { display: grid; gap: 8px; }
