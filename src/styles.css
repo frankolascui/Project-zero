@@ -396,3 +396,47 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 .skill { transition: border-color .15s, transform .15s; }
 .skill:hover { transform: translateY(-1px); }
 .path-node.final.hecho svg path { fill: currentColor; }
+
+/* ---------- Caminos: Duolingo con estética de skill tree ---------- */
+/* Fondo de constelación detrás del camino */
+.path-track::before { content: ''; position: absolute; inset: -24px -60px; pointer-events: none; border-radius: 24px;
+  background: radial-gradient(ellipse at 50% 30%, rgba(45,212,191,.07), transparent 60%), radial-gradient(circle, rgba(255,255,255,.06) 1px, transparent 1.4px) 0 0 / 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 45%, transparent 80%); mask-image: radial-gradient(ellipse at center, #000 45%, transparent 80%); }
+/* Conexiones: lo recorrido brilla, lo que falta es un hilo apagado */
+.path-line .walked { stroke: var(--accent); opacity: 1; stroke-width: 3; }
+.path-line .walked-glow { stroke: var(--accent); opacity: .25; stroke-width: 10; filter: blur(4px); }
+.path-line .todo { stroke: var(--line-2); stroke-width: 2; stroke-dasharray: none; opacity: .8; }
+/* Nodos hexagonales con borde de gema */
+.path-map li { --hex: polygon(50% 0, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%); }
+.path-map li.hecho { filter: drop-shadow(0 0 10px rgba(45,212,191,.35)); }
+.path-map li.actual { filter: drop-shadow(0 0 14px rgba(45,212,191,.6)); animation: nodeGlow 2.4s ease-in-out infinite; }
+.path-map li.final.hecho, .path-map li.final.actual { filter: drop-shadow(0 0 16px rgba(250,204,21,.5)); }
+.path-map li.sel { filter: drop-shadow(0 0 0 transparent) drop-shadow(0 0 12px rgba(255,255,255,.35)); }
+.path-node, .path-node.actual, .path-node.sel, .path-node.final.sel, .path-node.final.actual { border: 0; border-radius: 0; box-shadow: none; animation: none; clip-path: var(--hex); position: relative; background: var(--line-2); }
+.path-node::before { content: ''; position: absolute; inset: 2px; clip-path: var(--hex); background: radial-gradient(circle at 50% 35%, #1c2027, #0b0d10 70%); }
+.path-node > * { position: relative; z-index: 1; }
+.path-node:hover { transform: scale(1.07); }
+.path-node.hecho { background: var(--accent); color: #04211d; }
+.path-node.hecho::before { background: radial-gradient(circle at 50% 30%, #5eead4, #14b8a6 65%, #0f766e); }
+.path-node.actual { background: linear-gradient(160deg, #e6fffb, var(--accent)); color: var(--ink); }
+.path-node.actual::before { inset: 3px; background: radial-gradient(circle at 50% 30%, #1d3b37, #0a1514 75%); }
+.path-node.actual .path-num { color: #ccfbf1; }
+.path-node.bloqueado { background: var(--line-2); color: var(--ink-3); }
+.path-node.sel { background: linear-gradient(160deg, #fff, var(--ink-2)); }
+.path-node.hecho.sel { background: linear-gradient(160deg, #fff, var(--accent)); }
+.path-node.final { background: rgba(250,204,21,.35); }
+.path-node.final::before { inset: 3px; }
+.path-node.final.bloqueado { color: rgba(250,204,21,.6); }
+.path-node.final.actual, .path-node.final.hecho { background: linear-gradient(160deg, #fef08a, #ca8a04); color: #2a2108; }
+.path-node.final.hecho::before { background: radial-gradient(circle at 50% 30%, #fde68a, #facc15 60%, #a16207); }
+.path-node.final.actual::before { background: radial-gradient(circle at 50% 30%, #3b3112, #15110a 75%); }
+.path-node.final.actual { color: #facc15; }
+/* «Ahora»: el bocadillo del paso actual, como en Duolingo */
+.path-now { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+  color: #04211d; background: var(--accent); padding: 5px 10px; border-radius: 8px; pointer-events: none; animation: nowBob 2.4s ease-in-out infinite; }
+.path-now::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 6px solid transparent; border-top-color: var(--accent); }
+.path-map li.final .path-now { background: #facc15; color: #2a2108; }
+.path-map li.final .path-now::after { border-top-color: #facc15; }
+@keyframes nodeGlow { 0%, 100% { filter: drop-shadow(0 0 10px rgba(45,212,191,.45)); } 50% { filter: drop-shadow(0 0 20px rgba(45,212,191,.8)); } }
+@keyframes nowBob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
+@media (prefers-reduced-motion: reduce) { .path-map li.actual, .path-now { animation: none; } }

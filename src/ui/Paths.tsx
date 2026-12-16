@@ -202,14 +202,17 @@ function PathTrack({ states, sel, onSelect }: { states: { step: Step; state: Ste
     <div className="path-track" style={{ width: W, height }}>
       <svg className="path-line" width={W} height={height} aria-hidden="true">
         {pts.slice(0, -1).map((_, i) => (
-          <path key={i} d={seg(i)} className={states[i + 1].state === 'bloqueado' ? 'todo' : 'walked'} />
+          states[i + 1].state === 'bloqueado'
+            ? <path key={i} d={seg(i)} className="todo" />
+            : <g key={i}><path d={seg(i)} className="walked-glow" /><path d={seg(i)} className="walked" /></g>
         ))}
       </svg>
       <ol className="path-map">
         {states.map(({ step, state }, i) => {
           const final = i === last, size = final ? FINAL : NODE;
           return (
-            <li key={step.id} style={{ left: pts[i].x, top: pts[i].y - size / 2 }}>
+            <li key={step.id} className={`${state}${final ? ' final' : ''}${sel === step.id ? ' sel' : ''}`} style={{ left: pts[i].x, top: pts[i].y - size / 2 }}>
+              {state === 'actual' && <span className="path-now">{final ? 'Último paso' : 'Ahora'}</span>}
               <button type="button" className={`path-node ${state}${sel === step.id ? ' sel' : ''}${final ? ' final' : ''}`}
                 onClick={() => onSelect(step.id)} title={step.title} aria-label={`${i + 1}. ${step.title} (${state})`} aria-pressed={sel === step.id}>
                 {state === 'hecho' ? <Icon name={final ? 'star' : 'check'} /> : state === 'bloqueado' ? <Icon name={final ? 'star' : 'lock'} /> : final ? <Icon name="star" /> : <span className="path-num">{i + 1}</span>}
