@@ -6,9 +6,11 @@ import { importVault, isNoteFile, onlyNew, type VaultFile } from '../lib/obsidia
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
 import { ReportCard } from './ReportCard';
+import { FolderCard, type FolderProps } from './FolderCard';
 
 interface Props {
   data: Data;
+  folder: FolderProps;
   onImport: (notes: Note[]) => Promise<void>;
   onRestore: (data: Data) => Promise<void>;
   /** Convierte los [[Título]] que quedaron como texto. Devuelve cuántas notas cambiaron. */
@@ -17,7 +19,7 @@ interface Props {
   onImportPaths: (text: string) => { added: string[]; skipped: string[] };
 }
 
-export function ImportExport({ data, onImport, onRestore, onConvertLinks, onImportPaths }: Props) {
+export function ImportExport({ data, folder, onImport, onRestore, onConvertLinks, onImportPaths }: Props) {
   const [pathMsg, setPathMsg] = useState('');
   const [preview, setPreview] = useState<Note[] | null>(null);
   const [msg, setMsg] = useState('');
@@ -87,11 +89,13 @@ export function ImportExport({ data, onImport, onRestore, onConvertLinks, onImpo
         <p className="muted">Tus notas son tuyas: entran desde Obsidian y salen en Markdown cuando quieras.</p>
       </header>
 
+      <FolderCard {...folder} />
+
       <ReportCard plan={data.plan} full />
 
       <div className="card">
-        <h2>Importar vault de Obsidian</h2>
-        <p className="muted">Elige la carpeta del vault. Se leen los .md (sin .obsidian ni la papelera). Las notas con nombre de fecha (2026-12-09.md) entran como diario. Los [[enlaces]] se convierten en enlaces entre notas cuando la nota existe.</p>
+        <h2>Importar copia de un vault</h2>
+        <p className="muted">{folder.name ? 'Ya usas una carpeta: esto copia otro vault dentro de ella. ' : 'Para trabajar sobre tu vault sin copiarlo, usa «Carpeta de notas». '}Se leen los .md (sin .obsidian ni la papelera). Las notas con nombre de fecha (2026-12-09.md) entran como diario. Los [[enlaces]] se convierten en enlaces entre notas cuando la nota existe.</p>
         <input type="file" multiple {...{ webkitdirectory: '', directory: '' }} onChange={(e) => pick(e.target.files)} />
         {preview && kinds && preview.length > 0 && (
           <div className="preview">

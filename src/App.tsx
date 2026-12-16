@@ -29,6 +29,9 @@ import { ReportCard, useReportAuto } from './ui/ReportCard';
 import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
+import { folderStore, type DirLike, type FolderStore } from './store/folder';
+import { askVault, savedVault, vaultReady, vaultSupported, type VaultDir } from './lib/vault';
+import { FolderGate } from './ui/FolderCard';
 
 // Menú de 4: Hoy, Caminos, Notas y Grafo. Base vive en Caminos → Ámbitos, la revisión se abre desde Hoy
 // y Ajustes (importar / exportar) va abajo del menú.
@@ -40,10 +43,19 @@ const NAV: { id: View; label: string }[] = [
   { id: 'grafo', label: 'Grafo' },
 ];
 const LOCAL_FLAG = 'sss:local';
+/** Modo carpeta en este navegador: las notas viven en la carpeta guardada en vault.ts. */
+export const FOLDER_FLAG = 'pz:folder';
+/** Con carpeta y cuenta: guardar además una copia de las notas en la nube (para el móvil). */
+export const MIRROR_FLAG = 'pz:folder-mirror';
+type MakeBase = (withNotes: boolean) => Store;
+const isFolder = (s: Store | null): s is FolderStore => !!s && 'rescan' in s;
 const SAVE_DELAY = 700;
 
 export function App() {
-  const [boot, setBoot] = useState<'loading' | 'login' | 'ready'>('loading');
+  const [boot, setBoot] = useState<'loading' | 'login' | 'folder' | 'ready'>('loading');
+  /** Carpeta guardada que espera un clic para volver a dar permiso (el navegador lo quita al cerrarse). */
+  const [gate, setGate] = useState<VaultDir | null>(null);
+  const makeBase = useRef<MakeBase>(() => localStore());
   const [store, setStore] = useState<Store | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -105,19 +117,54 @@ export function App() {
     }
   }, [loadPractices]);
 
+  /** Arranca con la carpeta si este navegador la tiene conectada; si no, como siempre. */
+  const begin = useCallback(async (mk: MakeBase, uid?: string) => {
+    makeBase.current = mk;
+    if (localStorage.getItem(FOLDER_FLAG) && vaultSupported()) {
+      const dir = await savedVault();
+      if (dir) {
+        if (await vaultReady(dir)) return start(folderStore(dir as unknown as DirLike, mk(false), !!localStorage.getItem(MIRROR_FLAG)), uid);
+        setGate(dir); setBoot('folder');
+        return;
+      }
+      localStorage.removeItem(FOLDER_FLAG);
+    }
+    return start(mk(true), uid);
+  }, [start]);
+
   useEffect(() => {
     let done = false;
     currentSession().then((session) => {
       if (done) return;
-      if (session) { setEmail(session.user.email ?? null); setUserId(session.user.id); start(cloudStore(session.user.id), session.user.id); }
-      else if (localStorage.getItem(LOCAL_FLAG)) start(localStore());
+      if (session) { done = true; setEmail(session.user.email ?? null); setUserId(session.user.id); begin((w) => cloudStore(session.user.id, w), session.user.id); }
+      else if (localStorage.getItem(LOCAL_FLAG)) begin((w) => localStore(w));
       else setBoot('login');
-    }).catch(() => (localStorage.getItem(LOCAL_FLAG) ? start(localStore()) : setBoot('login')));
+    }).catch(() => (localStorage.getItem(LOCAL_FLAG) ? begin((w) => localStore(w)) : setBoot('login')));
     const { data: sub } = sb().auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' && session && !done) { done = true; setEmail(session.user.email ?? null); setUserId(session.user.id); start(cloudStore(session.user.id), session.user.id); }
+      if (event === 'SIGNED_IN' && session && !done) { done = true; setEmail(session.user.email ?? null); setUserId(session.user.id); begin((w) => cloudStore(session.user.id, w), session.user.id); }
     });
     return () => sub.subscription.unsubscribe();
-  }, [start]);
+  }, [begin]);
+
+  /** Conecta una carpeta: escribe en ella las notas que ya tienes (sin pisar las suyas) y pasa a usarla. Devuelve cuántas escribió. */
+  const connectFolder = async (dir: VaultDir): Promise<number> => {
+    await flush();
+    const fs = folderStore(dir as unknown as DirLike, makeBase.current(false), !!localStorage.getItem(MIRROR_FLAG));
+    await fs.load();
+    const written = await fs.adopt(data.notes);
+    localStorage.setItem(FOLDER_FLAG, '1');
+    await start(fs, userId ?? undefined);
+    return written;
+  };
+  const disconnectFolder = () => { localStorage.removeItem(FOLDER_FLAG); localStorage.removeItem(MIRROR_FLAG); location.reload(); };
+  const setMirror = async (on: boolean) => {
+    if (on) {
+      // Primera vez: sube todas las notas de la carpeta; luego cada guardado va a los dos sitios.
+      await makeBase.current(false).saveNotes(data.notes);
+      localStorage.setItem(MIRROR_FLAG, '1');
+    } else localStorage.removeItem(MIRROR_FLAG);
+    location.reload();
+  };
 
   const flush = useCallback(async () => {
     if (!store || !pending.current.size) return;
@@ -174,6 +221,7 @@ export function App() {
   useEffect(() => {
     const onVisibility = async () => {
       if (document.visibilityState === 'hidden') { flush(); savePlanNow(); return; }
+      onFocus();
       if (store) loadPractices(store); // Excelsior puede haber marcado alguna
       if (userId && Date.now() - exRead.current > 120_000) {
         exRead.current = Date.now();
@@ -184,6 +232,18 @@ export function App() {
       if (fresh && !latestPlan.current) setData((d) => ({ ...d, plan: { ...fresh, excelsior: d.plan.excelsior ?? fresh.excelsior } }));
     };
     const onPageHide = () => { flush(); savePlanNow(); };
+    // Modo carpeta: al volver a la ventana (p. ej. desde Obsidian) se relee lo que cambió fuera.
+    let lastScan = 0;
+    const onFocus = async () => {
+      if (!isFolder(store) || Date.now() - lastScan < 1500) return;
+      lastScan = Date.now();
+      const { changed, removed } = await store.rescan().catch(() => ({ changed: [], removed: [] as string[] }));
+      const mine = changed.filter((n) => !pending.current.has(n.id));
+      if (!mine.length && !removed.length) return;
+      setData((d) => ({ ...d, notes: mine.reduce(upsertNote, d.notes.filter((n) => !removed.includes(n.id))) }));
+      if (removed.length) setSelectedId((cur) => (cur && removed.includes(cur) ? null : cur));
+    };
+    window.addEventListener('focus', onFocus);
     const warn = (e: BeforeUnloadEvent) => {
       if (!pending.current.size && !latestPlan.current) return;
       flush(); savePlanNow();
@@ -193,6 +253,7 @@ export function App() {
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('beforeunload', warn);
     return () => {
+      window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('beforeunload', warn);
@@ -289,7 +350,9 @@ export function App() {
   };
 
   const deleteNote = async (n: Note) => {
-    if (!window.confirm(`¿Borrar «${n.title || 'Sin título'}»? No se puede deshacer.`)) return;
+    if (!window.confirm(isFolder(store)
+      ? `¿Borrar «${n.title || 'Sin título'}»? El archivo va a la carpeta .papelera de «${store.folderName}».`
+      : `¿Borrar «${n.title || 'Sin título'}»? No se puede deshacer.`)) return;
     pending.current.delete(n.id);
     setData((d) => ({ ...d, notes: d.notes.filter((x) => x.id !== n.id) }));
     setSelectedId(null);
@@ -316,6 +379,11 @@ export function App() {
   useEffect(() => { if (boot === 'ready' && view === 'hoy' && !selectedId) go('hoy'); }); // abre el diario de hoy al entrar
 
   if (boot === 'loading') return <main className="login"><p className="muted">Cargando…</p></main>;
+  if (boot === 'folder' && gate) return (
+    <FolderGate name={gate.name}
+      onOpen={async () => { if (await askVault(gate)) { setBoot('loading'); start(folderStore(gate as unknown as DirLike, makeBase.current(false), !!localStorage.getItem(MIRROR_FLAG)), userId ?? undefined); } }}
+      onSkip={() => { localStorage.removeItem(FOLDER_FLAG); setBoot('loading'); start(makeBase.current(true), userId ?? undefined); }} />
+  );
   if (boot === 'login') return <Login onLocal={() => { localStorage.setItem(LOCAL_FLAG, '1'); start(localStore()); }} />;
 
   const selected = draft && draft.id === selectedId ? draft : data.notes.find((n) => n.id === selectedId) ?? null;
@@ -375,6 +443,7 @@ export function App() {
           <GraphView notes={data.notes} areas={data.areas} plan={data.plan} options={graphOpts} onOptions={setGraphOpts} onOpen={linkApi.open} />
         ) : view === 'datos' ? (
           <ImportExport data={data}
+            folder={{ supported: vaultSupported(), name: isFolder(store) ? store.folderName : null, cloud: !!userId, mirror: !!localStorage.getItem(MIRROR_FLAG), onConnect: connectFolder, onDisconnect: disconnectFolder, onMirror: setMirror }}
             onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...data.notes]); }}
             onConvertLinks={() => convertLinks(data.notes)}
             onImportPaths={(text) => { const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}

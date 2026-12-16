@@ -15,6 +15,24 @@ td.addRule('wikilink', {
   },
 });
 
+// Listas de tareas del editor (TipTap) ↔ «- [ ]» / «- [x]» de Markdown.
+td.addRule('taskItem', {
+  filter: (node) => node.nodeName === 'LI' && (node as HTMLElement).getAttribute('data-type') === 'taskItem',
+  replacement: (content, node) => {
+    const done = (node as HTMLElement).getAttribute('data-checked') === 'true';
+    const text = content.replace(/^\n+|\n+$/g, '').replace(/\n/gm, '\n    ');
+    return `- [${done ? 'x' : ' '}] ${text}\n`;
+  },
+});
+td.addRule('taskCheckbox', { filter: (node) => node.nodeName === 'LABEL' && !!(node as HTMLElement).closest?.('li[data-type="taskItem"]'), replacement: () => '' });
+
+/** Cuerpo en Markdown de una nota (sin cabecera). */
+export function noteBody(n: Note, notes: Note[] = []): string {
+  const byId = new Map(notes.map((x) => [x.id, x.title]));
+  titleOf = (id) => byId.get(id) || undefined;
+  return `${td.turndown(n.html || '')}\n`;
+}
+
 /** `notes`: todas las notas, para escribir los enlaces internos con el título actual de su nota. */
 export function noteToMarkdown(n: Note, notes: Note[] = []): string {
   const byId = new Map(notes.map((x) => [x.id, x.title]));
