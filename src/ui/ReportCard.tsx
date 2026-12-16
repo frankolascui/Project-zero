@@ -5,7 +5,7 @@ import type { Area, Note, Plan, Practice } from '../types';
 import { addDays, mondayOf } from '../lib/plan';
 import { dayKey } from '../lib/ids';
 import { reportDue, reportFileName, reportOf, saveReport, weeklyReport } from '../lib/report';
-import { forgetVault, pickVault, savedVault, vaultReady, vaultSupported, writeToVault } from '../lib/vault';
+import { savedVault, vaultReady, writeToVault } from '../lib/vault';
 import { download } from './download';
 
 interface AutoArgs { plan: Plan; areas: Area[]; notes: Note[]; practices: Practice[]; excelsior: unknown; ready: boolean; onPlan: (p: Plan) => void }
@@ -36,10 +36,9 @@ export function ReportCard({ plan, full = false }: { plan: Plan; full?: boolean 
 
   const toVault = async (name: string, md: string) => {
     const dir = await savedVault();
-    if (!dir) { setMsg('Elige primero la carpeta de tu vault.'); return; }
+    if (!dir) { setMsg('Elige primero tu carpeta en Ajustes → Carpeta de notas.'); return; }
     setMsg((await writeToVault(dir, name, md, true)) ? `Guardado en «${dir.name}/Informes SSS».` : 'No se pudo escribir en la carpeta. Vuelve a elegirla.');
   };
-  const choose = async () => { const d = await pickVault(); if (d) { setDirName(d.name); setMsg(''); if (rep) await toVault(reportFileName(rep.week), rep.md); } };
 
   if (!rep && !full) return null;
   const list = [...(plan.reports ?? [])].reverse();
@@ -51,12 +50,9 @@ export function ReportCard({ plan, full = false }: { plan: Plan; full?: boolean 
         : <p className="muted small">Aún no hay informe de la semana pasada. Se crea solo al abrir SSS.</p>}
       <div className="row">
         {rep && <button type="button" className="primary" onClick={() => download(reportFileName(rep.week), rep.md, 'text/markdown')}>Descargar .md</button>}
-        {rep && dirName && <button type="button" className="ghost" onClick={() => toVault(reportFileName(rep.week), rep.md)}>Guardar en el vault</button>}
-        {full && vaultSupported() && <button type="button" className="ghost" onClick={choose}>{dirName ? `Vault: ${dirName} (cambiar)` : 'Elegir carpeta del vault'}</button>}
-        {full && dirName && <button type="button" className="link" onClick={() => { forgetVault(); setDirName(null); }}>Olvidar carpeta</button>}
+        {rep && dirName && <button type="button" className="secondary" onClick={() => toVault(reportFileName(rep.week), rep.md)}>Guardar en la carpeta</button>}
       </div>
-      {full && !vaultSupported() && <p className="muted small">Guardar directo en el vault solo funciona en Chrome o Edge de PC. Aquí tienes la descarga.</p>}
-      {full && dirName && <p className="muted small">Se escribe sola al abrir SSS si el navegador mantiene el permiso; si no, pulsa «Guardar en el vault».</p>}
+      {full && dirName && <p className="muted small">Se guarda solo en «{dirName}/Informes SSS» al abrir Project Zero. La carpeta se elige en «Carpeta de notas».</p>}
       {msg && <p className="small">{msg}</p>}
       {full && list.length > 1 && (
         <ul className="small">{list.slice(1).map((r) => <li key={r.week}>Semana del {r.week} · <button type="button" className="link" onClick={() => download(reportFileName(r.week), r.md, 'text/markdown')}>Descargar</button></li>)}</ul>

@@ -5,6 +5,7 @@ import type { Area, Note, Plan } from '../types';
 import { addArea, childrenOf, moveArea, removeArea, renameArea } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { mondayOf } from '../lib/plan';
+import { Routine } from './Routine';
 import { Paths } from './Paths';
 
 import type { Practice } from '../types';
@@ -21,7 +22,7 @@ interface Props {
   onOpenArea: (id: string) => void;
   /** Base de cada ámbito (hábitos de Excelsior y fase Base/Estable), debajo del árbol. */
   base?: ReactNode;
-  initialTab?: 'caminos' | 'ambitos';
+  initialTab?: 'caminos' | 'ambitos' | 'rutina';
 }
 
 const PlanCtx = createContext<{ plan: Plan; onPlan: (p: Plan) => void; today: string; monday: string } | null>(null);
@@ -29,20 +30,23 @@ const PlanCtx = createContext<{ plan: Plan; onPlan: (p: Plan) => void; today: st
 export function SkillTree({ areas, notes, plan, practices, onPractice, onDeletePath, onChange, onPlan, onOpenArea, base, initialTab }: Props) {
   const today = dayKey(Date.now());
   const count = (id: string) => notes.filter((n) => n.areaIds.includes(id)).length;
-  const [tab, setTab] = useState<'caminos' | 'ambitos'>(initialTab ?? 'caminos');
+  const [tab, setTab] = useState<'caminos' | 'ambitos' | 'rutina'>(initialTab ?? 'caminos');
   return (
-    <section className="page">
+    <section className={`page${tab === 'rutina' ? ' wide' : ''}`}>
       <header className="page-head">
         <h1>Skill tree</h1>
         <p className="muted">{tab === 'caminos'
           ? 'Caminos paso a paso: cada habilidad se abre nivel a nivel, como en Duolingo.'
-          : 'Tus ámbitos por prioridad y su base de hábitos. Pulsa uno para ver sus notas.'}</p>
+          : tab === 'rutina'
+            ? 'Tu rutina de gym. Edita cualquier celda; se guarda sola.'
+            : 'Tus ámbitos por prioridad y su base de hábitos. Pulsa uno para ver sus notas.'}</p>
         <div className="chips">
           <button type="button" className={`chip${tab === 'caminos' ? ' on' : ''}`} onClick={() => setTab('caminos')}>Caminos</button>
           <button type="button" className={`chip${tab === 'ambitos' ? ' on' : ''}`} onClick={() => setTab('ambitos')}>Ámbitos</button>
+          <button type="button" className={`chip${tab === 'rutina' ? ' on' : ''}`} onClick={() => setTab('rutina')}>Rutina</button>
         </div>
       </header>
-      {tab === 'caminos' ? <Paths areas={areas} plan={plan} onPlan={onPlan} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} /> : (
+      {tab === 'rutina' ? <Routine plan={plan} onPlan={onPlan} /> : tab === 'caminos' ? <Paths areas={areas} plan={plan} onPlan={onPlan} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} /> : (
       <PlanCtx.Provider value={{ plan, onPlan, today, monday: mondayOf(today) }}>
       <ol className="tree">
         {childrenOf(areas, null).map((a, i) => (

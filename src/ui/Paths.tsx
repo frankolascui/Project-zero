@@ -167,7 +167,7 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
                   title={isPlanned(practices, chosen.step.id, today) ? 'Quitar de Hoy' : 'Llevar a Hoy (aquí y en Excelsior)'}>
                   {isPlanned(practices, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
                 </button>
-                <button type="button" className="ghost" onClick={() => onPractice(chosen.step.id, addDays(today, 1))}>
+                <button type="button" className="secondary" onClick={() => onPractice(chosen.step.id, addDays(today, 1))}>
                   {isPlanned(practices, chosen.step.id, addDays(today, 1)) ? 'Mañana ✓' : 'Mañana'}
                 </button>
                 </div>
@@ -273,7 +273,7 @@ function PathEditor({ plan, goalId, areas, onPlan, onDone }: { plan: Plan; goalI
       </ol>
       <form className="row" onSubmit={(e) => { e.preventDefault(); onPlan(addPathStep(plan, goalId, adding)); setAdding(''); }}>
         <input className="grow" value={adding} placeholder="+ Añadir paso al final" onChange={(e) => setAdding(e.target.value)} />
-        <button type="submit" className="ghost" disabled={!adding.trim()}>Añadir</button>
+        <button type="submit" className="secondary" disabled={!adding.trim()}>Añadir</button>
       </form>
     </div>
   );
@@ -354,7 +354,7 @@ function NewPath({ areas, initialArea, onCreate, onCancel }: { areas: Area[]; in
         <div className="grid-gap">
           <p className="muted small">Sin clave: copia este texto en ChatGPT, Claude o Gemini y pega aquí su respuesta.</p>
           <pre className="prompt-box">{prompt}</pre>
-          <button type="button" className="ghost" disabled={!skill.trim()} onClick={() => { navigator.clipboard?.writeText(prompt).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? 'Copiado ✓' : 'Copiar texto'}</button>
+          <button type="button" className="secondary" disabled={!skill.trim()} onClick={() => { navigator.clipboard?.writeText(prompt).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? 'Copiado ✓' : 'Copiar texto'}</button>
           <textarea value={pasted} placeholder='{"skill":"Backflip","steps":[…]}' onChange={(e) => { setPasted(e.target.value); if (e.target.value.trim()) preview(() => parsePath(e.target.value)); else { setDraft(null); setErr(''); } }} />
         </div>
       )}

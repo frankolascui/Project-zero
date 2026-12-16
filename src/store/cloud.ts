@@ -63,7 +63,8 @@ function explain(error: { message: string; code?: string } | null): never | void
   throw new Error(error.message);
 }
 
-export function cloudStore(userId: string): Store {
+/** `withNotes: false` = las notas viven en otro sitio (modo carpeta): no se descargan al entrar. */
+export function cloudStore(userId: string, withNotes = true): Store {
   let planTable = true;
   /** Versión del plan que tienes cargada; null = la columna aún no existe (SQL viejo). */
   let rev: number | null = 0;
@@ -100,7 +101,7 @@ export function cloudStore(userId: string): Store {
     kind: 'cloud',
     async load(): Promise<Data> {
       const notes: Note[] = [];
-      for (let from = 0; ; from += 1000) {
+      for (let from = 0; withNotes; from += 1000) {
         const { data, error } = await sb().from('sss_notes').select('data').eq('user_id', userId).range(from, from + 999);
         explain(error);
         notes.push(...(data ?? []).map((r) => r.data as Note));
