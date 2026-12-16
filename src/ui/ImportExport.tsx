@@ -105,7 +105,7 @@ export function ImportExport({ data, folder, onImport, onRestore, onConvertLinks
           </div>
         )}
         <div className="row">
-          <button type="button" className="ghost" disabled={busy} onClick={async () => {
+          <button type="button" className="secondary small" disabled={busy} onClick={async () => {
             setBusy(true);
             try { const n = await onConvertLinks(); setMsg(n ? `Enlaces convertidos en ${n} notas.` : 'No hay [[enlaces]] pendientes de convertir.'); }
             catch (e) { setMsg(`Error: ${(e as Error).message}`); } finally { setBusy(false); }

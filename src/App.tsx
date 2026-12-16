@@ -443,7 +443,7 @@ export function App() {
           <GraphView notes={data.notes} areas={data.areas} plan={data.plan} options={graphOpts} onOptions={setGraphOpts} onOpen={linkApi.open} />
         ) : view === 'datos' ? (
           <ImportExport data={data}
-            folder={{ supported: vaultSupported(), name: isFolder(store) ? store.folderName : null, cloud: !!userId, mirror: !!localStorage.getItem(MIRROR_FLAG), onConnect: connectFolder, onDisconnect: disconnectFolder, onMirror: setMirror }}
+            folder={{ supported: vaultSupported(), name: isFolder(store) ? store.folderName || 'tu carpeta' : null, cloud: !!userId, mirror: !!localStorage.getItem(MIRROR_FLAG), onConnect: connectFolder, onDisconnect: disconnectFolder, onMirror: setMirror }}
             onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...data.notes]); }}
             onConvertLinks={() => convertLinks(data.notes)}
             onImportPaths={(text) => { const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}

@@ -66,6 +66,10 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
   const paths = new Set<string>();
   let notes: Note[] = [];
 
+  // Una sola operación de disco a la vez: dos guardados seguidos de la misma nota no se confunden con un cambio de fuera.
+  let queue: Promise<unknown> = Promise.resolve();
+  const serial = <T>(f: () => Promise<T>): Promise<T> => { const r = queue.then(f, f); queue = r.catch(() => {}); return r; };
+
   const track = (id: string, e: Entry) => {
     const old = byId.get(id);
     if (old) paths.delete(old.path);
@@ -140,7 +144,7 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
       notes = linkUp(files.map((r) => r.note));
       return { ...rest, notes };
     },
-    async saveNotes(changed) {
+    saveNotes: (changed) => serial(async () => {
       const all = new Map(notes.map((n) => [n.id, n]));
       for (const n of changed) all.set(n.id, n);
       notes = [...all.values()];
@@ -164,14 +168,14 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
       }
       if (mirror) await base.saveNotes(changed.filter((n) => !newer.some((x) => x.id === n.id))).catch(() => []);
       return newer;
-    },
-    async deleteNote(id) {
+    }),
+    deleteNote: (id) => serial(async () => {
       const e = byId.get(id);
       notes = notes.filter((n) => n.id !== id);
       if (e) { await toTrash(e.path); paths.delete(e.path); byId.delete(id); }
       if (mirror) await base.deleteNote(id).catch(() => {});
-    },
-    async rescan() {
+    }),
+    rescan: () => serial(async () => {
       const files = await readAll();
       const seenIds = new Set<string>();
       const changed: Note[] = [];
@@ -191,8 +195,8 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
       notes = linkUp([...map.values()]);
       const ids = new Set(changed.map((n) => n.id));
       return { changed: notes.filter((n) => ids.has(n.id)), removed };
-    },
-    async adopt(incoming) {
+    }),
+    adopt: (incoming) => serial(async () => {
       const key = (n: Note) => `${n.kind}|${n.folder}|${n.kind === 'diario' ? n.day : n.title}`.toLowerCase();
       const have = new Set(notes.map(key));
       const fresh = incoming.filter((n) => !byId.has(n.id) && !have.has(key(n)));
@@ -200,7 +204,7 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
       for (const n of fresh) await writeNote(n, all);
       notes = all;
       return fresh.length;
-    },
+    }),
     saveAreas: (a) => base.saveAreas(a),
     savePlan: (p) => base.savePlan(p),
     refreshPlan: base.refreshPlan ? () => base.refreshPlan!() : undefined,

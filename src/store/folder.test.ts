@@ -141,3 +141,16 @@ describe('almacén carpeta', () => {
     expect(b.saved.map((x) => x.id)).toEqual([n.id]);
   });
 });
+
+describe('almacén carpeta: guardados seguidos', () => {
+  it('dos guardados a la vez de la misma nota no crean conflicto', async () => {
+    const root = new FakeDir('V');
+    const s = folderStore(root, base());
+    await s.load();
+    const n = newNote('nota', 5, { title: 'Rápida', html: '<p>1</p>' });
+    await s.saveNotes([n]);
+    const [a, b] = await Promise.all([s.saveNotes([{ ...n, html: '<p>2</p>' }]), s.saveNotes([{ ...n, html: '<p>3</p>' }])]);
+    expect([...a, ...b]).toEqual([]);
+    expect(root.file('Rápida.md')!.text).toContain('3');
+  });
+});
