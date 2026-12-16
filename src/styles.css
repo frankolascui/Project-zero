@@ -440,3 +440,18 @@ button.teal { background: var(--accent); border-color: var(--accent); color: #04
 @keyframes nodeGlow { 0%, 100% { filter: drop-shadow(0 0 10px rgba(45,212,191,.45)); } 50% { filter: drop-shadow(0 0 20px rgba(45,212,191,.8)); } }
 @keyframes nowBob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
 @media (prefers-reduced-motion: reduce) { .path-map li.actual, .path-now { animation: none; } }
+/* Versión sobria (estética minimalista de Project Zero): misma forma de skill tree, sin brillos ni fondo */
+.path-track::before { display: none; }
+.path-line .walked-glow { display: none; }
+.path-line .walked { opacity: .7; stroke-width: 2.5; }
+.path-line .todo { stroke-width: 1.5; opacity: .6; }
+.path-map li.hecho, .path-map li.actual, .path-map li.sel, .path-map li.final.hecho, .path-map li.final.actual { filter: none; animation: none; }
+.path-node::before, .path-node.actual::before, .path-node.hecho::before, .path-node.final.hecho::before, .path-node.final.actual::before { background: var(--panel-solid); }
+.path-node.hecho { background: var(--accent); color: var(--accent); }
+.path-node.actual { background: var(--ink); }
+.path-node.actual .path-num { color: var(--ink); }
+.path-node.final.actual, .path-node.final.hecho { background: #facc15; color: #facc15; }
+.path-node.sel { background: var(--ink-2); }
+.path-node.hecho.sel { background: var(--ink); }
+.path-now { animation: none; font-weight: 700; color: var(--bg); background: var(--ink); }
+.path-now::after { border-top-color: var(--ink); }
