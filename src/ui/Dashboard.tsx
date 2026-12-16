@@ -1,6 +1,6 @@
 // Hoy como panel: hora y saludo, tu propósito, las prácticas de hoy de tus caminos, la base por ámbito,
 // la revisión y el diario del día. Las prácticas son las mismas que ve Excelsior en su Hoy (una sola fuente).
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Area, Note, Plan, Practice } from '../types';
 import { childrenOf } from '../lib/areas';
 import { areaBase } from '../lib/habits';
@@ -13,6 +13,8 @@ import type { ExcelsiorDay } from '../lib/excelsior';
 
 type Go = (v: 'arbol' | 'revision' | 'ambitos') => void;
 interface Props {
+  /** Aviso arriba del todo (informe semanal), dentro del mismo scroll. */
+  top?: ReactNode;
   plan: Plan; areas: Area[]; today: string; journal: Note | null;
   practices: Practice[]; onToggleDone: (p: Practice) => void; excelsior: ExcelsiorDay | null;
   onPlan: (p: Plan) => void; onNote: (n: Note) => void; onDeleteNote: (n: Note) => void; go: Go;
@@ -27,7 +29,7 @@ function useNow() {
 const greeting = (h: number) => (h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches');
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').toUpperCase();
 
-export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, excelsior, onPlan, onNote, onDeleteNote, go }: Props) {
+export function Dashboard({ top, plan, areas, today, journal, practices, onToggleDone, excelsior, onPlan, onNote, onDeleteNote, go }: Props) {
   const now = useNow();
   const [purpose, setPurpose] = useState(plan.purpose ?? '');
   const list = practicesOn(practices, today);
@@ -40,6 +42,7 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
 
   return (
     <section className="dash">
+      {top}
       <header className="dash-top">
         <div className="clock">{h % 12 || 12}:{m}<small>{h < 12 ? 'AM' : 'PM'}</small></div>
         <div className="greet">

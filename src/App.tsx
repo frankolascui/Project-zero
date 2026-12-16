@@ -47,6 +47,7 @@ const LOCAL_FLAG = 'sss:local';
 export const FOLDER_FLAG = 'pz:folder';
 /** Con carpeta y cuenta: guardar además una copia de las notas en la nube (para el móvil). */
 export const MIRROR_FLAG = 'pz:folder-mirror';
+const FOLD_FLAG = 'pz:nav-folded';
 type MakeBase = (withNotes: boolean) => Store;
 const isFolder = (s: Store | null): s is FolderStore => !!s && 'rescan' in s;
 const SAVE_DELAY = 700;
@@ -56,6 +57,9 @@ export function App() {
   /** Carpeta guardada que espera un clic para volver a dar permiso (el navegador lo quita al cerrarse). */
   const [gate, setGate] = useState<VaultDir | null>(null);
   const makeBase = useRef<MakeBase>(() => localStore());
+  const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_FLAG) === '1');
+  const [sheet, setSheet] = useState(false);
+  const toggleFold = useCallback(() => setFolded((f) => { localStorage.setItem(FOLD_FLAG, f ? '0' : '1'); return !f; }), []);
   const [store, setStore] = useState<Store | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -376,7 +380,27 @@ export function App() {
     } else setSelectedId(null);
   };
 
-  useEffect(() => { if (boot === 'ready' && view === 'hoy' && !selectedId) go('hoy'); }); // abre el diario de hoy al entrar
+  useEffect(() => { if (boot === 'ready' && view === 'hoy' && !selectedId) go('hoy'); });
+
+  // Atajos como en Excelsior: Ctrl+B pliega la barra; Ctrl+↑/↓ cambia de sección.
+  const goRef = useRef(go);
+  goRef.current = go;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleFold(); return; }
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      const i = Math.max(NAV.findIndex((n) => n.id === viewRef.current), 0);
+      goRef.current(NAV[(i + (e.key === 'ArrowDown' ? 1 : NAV.length - 1)) % NAV.length].id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleFold]); // abre el diario de hoy al entrar
 
   if (boot === 'loading') return <main className="login"><p className="muted">Cargando…</p></main>;
   if (boot === 'folder' && gate) return (
@@ -402,6 +426,13 @@ export function App() {
     setSelectedId(n.id);
   };
 
+  const statusText = status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status;
+  const statusDot = <span className={`dot${status === 'saving' ? ' saving' : status !== 'ok' ? ' error' : ''}`} aria-label={statusText} />;
+  const whereLabel = isFolder(store) ? `Carpeta «${store.folderName || 'tu carpeta'}»` : store?.kind === 'cloud' ? 'Nube' : 'Este navegador';
+  const accountButton = (cls: 'icon' | 'nav') => store?.kind === 'cloud'
+    ? <button type="button" className={cls} aria-label="Salir" title={`Salir (${email ?? 'cuenta'})`} onClick={async () => { await flush(); await signOut(); location.reload(); }}><Icon name="salir" />{cls === 'nav' && <span className="nav-label">Salir</span>}</button>
+    : <button type="button" className={cls} aria-label="Entrar con cuenta" title="Entrar con cuenta" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}><Icon name="entrar" />{cls === 'nav' && <span className="nav-label">Entrar con cuenta</span>}</button>;
+
   const baseView = (
     <Base plan={data.plan} areas={data.areas} onChange={changePlan}
       readCloud={store?.kind === 'cloud' && userId ? async () => {
@@ -412,27 +443,53 @@ export function App() {
   );
 
   return (
-    <div className="app">
-      <nav className="side">
+    <div className={`app${folded ? ' folded' : ''}`}>
+      <nav className="side" aria-label="Secciones">
+        <div className="side-top">
+          <span className="side-brand">Project Zero</span>
+          <button type="button" className="icon side-fold" onClick={toggleFold} aria-expanded={!folded}
+            aria-label={folded ? 'Abrir la barra lateral' : 'Cerrar la barra lateral'} title={`${folded ? 'Abrir' : 'Cerrar'} la barra lateral (Ctrl+B)`}><Icon name="panel" /></button>
+        </div>
         {NAV.map((n) => (
-          <span key={n.id} style={{ display: 'contents' }}>
-            <button type="button" data-label={n.label} aria-label={n.label} className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}><Icon name={n.id} /></button>
-          </span>
+          <button key={n.id} type="button" aria-label={n.label} aria-current={view === n.id ? 'page' : undefined} title={`${n.label} · Ctrl + ↑ / ↓ para cambiar de sección`}
+            className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}>
+            <Icon name={n.id} /><span className="nav-label">{n.label}</span>
+          </button>
         ))}
-        <span className="rail-sep" />
-        <button type="button" data-label="Ajustes · importar y exportar" aria-label="Ajustes" className={`nav${view === 'datos' ? ' on' : ''}`} onClick={() => go('datos')}><Icon name="datos" /></button>
-        <span className={`dot${status === 'saving' ? ' saving' : status !== 'ok' ? ' error' : ''}`} title={status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status} />
-        {store?.kind === 'cloud'
-          ? <button type="button" className="nav" data-label={`Salir (${email ?? 'cuenta'})`} aria-label="Salir" onClick={async () => { await flush(); await signOut(); location.reload(); }}><Icon name="salir" /></button>
-          : <button type="button" className="nav" data-label="Solo en este navegador · Entrar con cuenta" aria-label="Entrar con cuenta" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}><Icon name="entrar" /></button>}
+        <button type="button" className={`nav mob-only${view === 'datos' ? ' on' : ''}`} onClick={() => setSheet(true)} aria-haspopup="dialog">
+          <Icon name="mas" /><span className="nav-label">Más</span>{statusDot}
+        </button>
+        <div className="side-foot">
+          <button type="button" aria-label="Ajustes" className={`nav${view === 'datos' ? ' on' : ''}`} onClick={() => go('datos')} title="Ajustes · carpeta, importar y exportar">
+            <Icon name="ajustes" /><span className="nav-label">Ajustes</span>
+          </button>
+          <div className="me" title={statusText}>
+            <span className="me-ava" aria-hidden="true">{(email?.trim()[0] ?? '·').toUpperCase()}</span>
+            <span className="me-txt">
+              <span className="me-name">{email ?? 'Sin cuenta'}</span>
+              <span className="me-sub">{statusDot}{whereLabel}</span>
+            </span>
+            {accountButton('icon')}
+          </div>
+        </div>
       </nav>
+      {sheet && (
+        <div className="sheet-overlay" role="dialog" aria-modal="true" aria-label="Más" onClick={() => setSheet(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <p className="label">Más</p>
+            <button type="button" className={`nav${view === 'datos' ? ' on' : ''}`} onClick={() => { go('datos'); setSheet(false); }}><Icon name="ajustes" /><span className="nav-label">Ajustes</span></button>
+            {accountButton('nav')}
+            <p className="me-sub sheet-foot">{statusDot}{email ?? 'Sin cuenta'} · {whereLabel}</p>
+          </div>
+        </div>
+      )}
       <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
         {view === 'hoy' ? (
-          <><ReportCard plan={data.plan} /><Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
+          <Dashboard top={<ReportCard plan={data.plan} />} plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => { if (v === 'ambitos') { setTreeTab('ambitos'); go('arbol'); } else { if (v === 'arbol') setTreeTab('caminos'); go(v); } }} /></>
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => { if (v === 'ambitos') { setTreeTab('ambitos'); go('arbol'); } else { if (v === 'arbol') setTreeTab('caminos'); go(v); } }} />
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} onChange={changePlan} /></>
