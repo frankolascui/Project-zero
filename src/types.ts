@@ -156,6 +156,22 @@ export interface Plan {
   pathsMigrated?: number;
   /** Informes semanales ya generados (Markdown), los últimos 12. Copia en la nube del archivo que descargas. */
   reports?: WeeklyReport[];
+  /** Tu rutina de gym (tabla editable). Vive en el plan, así viaja con la nube. */
+  routine?: RoutineRow[];
+}
+
+/** Una fila de la rutina: todo es texto libre, como en una hoja de cálculo. */
+export interface RoutineRow {
+  id: string;
+  /** «Martes», «Miércoles AM», «Jueves (antes de desayunar)»… La primera palabra decide el día. */
+  day: string;
+  exercise: string;
+  sets: string;
+  reps: string;
+  rir: string;
+  load: string;
+  note: string;
+  kind: string;
 }
 
 export interface WeeklyReport { week: string; md: string; at: number }
