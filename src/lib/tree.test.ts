@@ -29,7 +29,7 @@ describe('árbol grande (radial)', () => {
     const all = l.zones.flatMap((z) => z.paths.flatMap((p) => p.nodes));
     let min = Infinity;
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) min = Math.min(min, Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y));
-    expect(min).toBeGreaterThan(2 * 11);
+    expect(min).toBeGreaterThan(2 * 13);
   });
   it('los caminos sin ámbito van en un sector aparte', () => {
     const l = layoutTree(DEFAULT_AREAS, plan([goal('a', null)], steps('a', 3)));

@@ -16,7 +16,7 @@ export function NowStrip({ areas, plan, practices, onOpen, onPractice }: Props) 
   const today = dayKey(Date.now());
   const list = activePaths(plan, practices, today);
   return (
-    <section className="now" aria-label="Ahora">
+    <section className={`now${list.length ? '' : ' empty'}`} aria-label="Ahora">
       <div className="row now-head"><span className="label">Ahora</span><span className="muted small">{list.length ? `${list.length} en curso` : ''}</span></div>
       {!list.length && <p className="muted small">Nada en curso. Abre un camino y pulsa «Fijar en Ahora»; también entra solo si practicas un paso.</p>}
       {list.length > 0 && (

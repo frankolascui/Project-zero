@@ -5,11 +5,14 @@ import type { Area, Plan } from '../types';
 import { HUB_R, layoutTree, activePaths, type TreeNode } from '../lib/tree';
 import { iconPath } from './Icon';
 import { dayKey } from '../lib/ids';
+import { isPlanned } from '../lib/practice';
+import { areaPath } from '../lib/areas';
 import type { Practice } from '../types';
 
 interface Props {
   areas: Area[]; plan: Plan; practices: Practice[];
   onOpen: (goalId: string, stepId: string | null) => void;
+  onPractice: (stepId: string, day: string) => void;
   onAddPath: (areaId: string | null) => void;
   onOpenArea: (areaId: string) => void;
 }
@@ -37,13 +40,14 @@ const wedge = (a1: number, a2: number, r1: number, r2: number) => {
 };
 const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
 
-export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea }: Props) {
+export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath, onOpenArea }: Props) {
+  const [sel, setSel] = useState<{ goalId: string; stepId: string } | null>(null);
   const layout = layoutTree(areas, plan);
   const today = dayKey(Date.now());
   const active = new Set(activePaths(plan, practices, today).map((a) => a.goal.id));
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
-  const fit = (min: number, tall = false) => Math.min(1, Math.max(min, Math.min((box.current?.clientWidth ?? layout.width) / layout.width, tall ? (window.innerHeight - 120) / layout.height : Infinity)));
+  const fit = (min: number, tall = false) => Math.min(1, Math.max(min, Math.min((box.current?.clientWidth ?? layout.width) / layout.width, tall ? (box.current?.clientHeight ?? window.innerHeight) / layout.height : Infinity)));
   useLayoutEffect(() => { setZoom(fit(0.7)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Al abrir (y al ajustar) el centro del árbol queda a la vista.
   useEffect(() => {
@@ -51,11 +55,20 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
     if (!el) return;
     el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
   }, [zoom]);
+  // Arrastrar para moverte y Ctrl + rueda para acercar, como en un mapa.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => clamp(z - e.deltaY * 0.002)); } };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const drag = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
   const clamp = (z: number) => Math.min(1.5, Math.max(0.25, Math.round(z * 100) / 100));
 
   const node = (n: TreeNode, goalId: string, pathTitle: string) => (
-    <g key={n.stepId} className={`bt-node ${n.state}${n.final ? ' final' : ''}`} transform={`translate(${n.x} ${n.y})`} role="button" tabIndex={0}
-      aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => onOpen(goalId, n.stepId)} onKeyDown={key(() => onOpen(goalId, n.stepId))}>
+    <g key={n.stepId} className={`bt-node ${n.state}${n.final ? ' final' : ''}${sel?.stepId === n.stepId ? ' sel' : ''}`} transform={`translate(${n.x} ${n.y})`} role="button" tabIndex={0}
+      aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => setSel({ goalId, stepId: n.stepId })} onKeyDown={key(() => setSel({ goalId, stepId: n.stepId }))}>
       <title>{`${n.index + 1}. ${n.title}`}</title>
       <polygon points={hex(n.r + 7)} className="bt-hit" />
       <polygon points={hex(n.r)} className="bt-hex" />
@@ -65,17 +78,45 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
     </g>
   );
 
+
+  const selGoal = sel ? plan.goals.find((g) => g.id === sel.goalId) : undefined;
+  const selStep = sel ? plan.steps.find((x) => x.id === sel.stepId) : undefined;
+  const selNode = sel ? layout.zones.flatMap((z) => z.paths).find((p) => p.goal.id === sel.goalId)?.nodes.find((n) => n.stepId === sel.stepId) : undefined;
+  const planned = selStep ? isPlanned(practices, selStep.id, today) : false;
+  const stateText = selNode?.state === 'hecho' ? 'Superado' : selNode?.state === 'actual' ? 'Ahora' : 'Bloqueado';
+
   const empty = layout.zones.every((z) => !z.paths.length);
 
   return (
     <div className="bt">
+      <div className="bt-detail" aria-live="polite">
+        {selGoal && selStep && selNode ? (
+          <>
+            <div className="bt-detail-text">
+              <span className="label">{selGoal.areaId ? areaPath(areas, selGoal.areaId) : 'Sin ámbito'} · {selGoal.title}</span>
+              <strong>{selNode.index + 1}. {selStep.title}</strong>
+              <span className="muted small">{`Paso ${selNode.index + 1} de ${plan.steps.filter((x) => x.goalId === selGoal.id).length} · ${stateText}`}{selStep.check ? ` · Lo superas cuando: ${selStep.check}` : ''}</span>
+            </div>
+            <div className="row bt-detail-actions">
+              {selNode.state === 'actual' && <button type="button" className={`small ${planned ? 'ghost' : 'secondary'}`} onClick={() => onPractice(selStep.id, today)}>{planned ? 'En Hoy ✓' : 'Practicar hoy'}</button>}
+              <button type="button" className="small primary" onClick={() => onOpen(selGoal.id, selStep.id)}>Abrir paso →</button>
+              <button type="button" className="icon" aria-label="Cerrar" onClick={() => setSel(null)}>×</button>
+            </div>
+          </>
+        ) : <p className="muted small">Pulsa un nodo para ver su paso. Arrastra para moverte y Ctrl + rueda para acercar.</p>}
+      </div>
       <div className="bt-tools">
+        <span className="bt-legend muted small" aria-hidden="true"><i className="lg hecho" />Superado <i className="lg actual" />Ahora <i className="lg bloqueado" />Bloqueado</span>
+        <span className="spacer" />
         <button type="button" className="ghost small" aria-label="Alejar" onClick={() => setZoom((z) => clamp(z - 0.15))}>−</button>
         <span className="muted small bt-zoom">{Math.round(zoom * 100)} %</span>
         <button type="button" className="ghost small" aria-label="Acercar" onClick={() => setZoom((z) => clamp(z + 0.15))}>+</button>
         <button type="button" className="ghost small" onClick={() => setZoom(fit(0.25, true))}>Ajustar</button>
       </div>
-      <div className="bt-scroll" ref={box}>
+      <div className="bt-scroll" ref={box}
+        onPointerDown={(e) => { if ((e.target as Element).closest('[role="button"]') || e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop }; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => { const d = drag.current; if (!d) return; e.currentTarget.scrollLeft = d.l - (e.clientX - d.x); e.currentTarget.scrollTop = d.t - (e.clientY - d.y); }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
         <svg className="bt-svg" width={layout.width * zoom} height={layout.height * zoom} viewBox={`0 0 ${layout.width} ${layout.height}`} role="group" aria-label="Árbol de caminos">
           <g transform={`translate(${layout.cx} ${layout.cy})`}>
             {layout.zones.map((z) => (
@@ -93,7 +134,7 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
                     const on = active.has(p.goal.id);
                     const pts = [z.hub, ...p.nodes];
                     return (
-                      <g key={p.goal.id} className={`bt-path${on ? ' on' : ''}${p.current ? '' : ' complete'}`}>
+                      <g key={p.goal.id} className={`bt-path${on ? ' on' : ''}${p.current ? '' : ' complete'}${sel?.goalId === p.goal.id ? ' picked' : ''}`}>
                         {p.nodes.map((n, i) => {
                           const from = pts[i], dx = n.x - from.x, dy = n.y - from.y, len = Math.hypot(dx, dy) || 1;
                           const r0 = i === 0 ? HUB_R : p.nodes[i - 1].r, r1 = n.r;
@@ -105,7 +146,7 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
                             {wrap(p.current.title, 18, 2).map((l, i) => <text key={i} y={i * 12 - 2} textAnchor={Math.cos(p.angle) >= 0 ? 'start' : 'end'}>{l}</text>)}
                           </g>
                         )}
-                        <g role="button" tabIndex={0} className="bt-title" onClick={() => onOpen(p.goal.id, p.current?.stepId ?? null)} onKeyDown={key(() => onOpen(p.goal.id, p.current?.stepId ?? null))}>
+                        <g role="button" tabIndex={0} className="bt-title" onClick={() => setSel({ goalId: p.goal.id, stepId: (p.current ?? p.nodes[0])?.stepId })} onKeyDown={key(() => setSel({ goalId: p.goal.id, stepId: (p.current ?? p.nodes[0])?.stepId }))}>
                           <title>{p.goal.title}</title>
                           {wrap(p.goal.title, 15, 2).map((l, i) => <text key={i} x={p.tip.x} y={p.tip.y + 3 + i * 13} textAnchor={p.tip.anchor}>{l}</text>)}
                         </g>

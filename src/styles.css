@@ -541,7 +541,7 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .bt { display: grid; gap: 6px; min-width: 0; }
 .bt-tools { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 .bt-zoom { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
-.bt-scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--card); background: var(--bg); position: relative; }
+.bt-scroll { overflow: auto; max-height: calc(100vh - 250px); min-height: 420px; cursor: grab; touch-action: pan-x pan-y; border: 1px solid var(--line); border-radius: var(--card); background: var(--bg); position: relative; }
 .bt-svg { display: block; margin: 0 auto; }
 .bt-empty { position: absolute; left: 0; right: 0; top: 46%; text-align: center; margin: 0; }
 .bt-zone { --h: 0; --s: 60%; }
@@ -550,13 +550,13 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .bt-hub-ring { fill: var(--panel-solid); stroke: hsl(var(--h) var(--s) 62%); stroke-width: 1.5; transition: fill .12s; }
 .bt-hub:hover .bt-hub-ring, .bt-hub:focus-visible .bt-hub-ring { fill: hsl(var(--h) var(--s) 55% / .18); }
 .bt-hub-icon path { fill: none; stroke: hsl(var(--h) var(--s) 68%); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.bt-area { fill: var(--ink); font-size: 15px; font-weight: 500; letter-spacing: .3em; }
+.bt-area { fill: var(--ink); font-size: 16px; font-weight: 500; letter-spacing: .3em; }
 .bt-zone.quiet .bt-area { fill: var(--ink-2); }
-.bt-sub { fill: var(--ink-3); font-size: 11px; }
+.bt-sub { fill: var(--ink-3); font-size: 12px; }
 .bt-area-name { cursor: pointer; outline: none; }
 .bt-area-name:hover .bt-area { fill: hsl(var(--h) var(--s) 74%); }
 .bt-add { cursor: pointer; outline: none; }
-.bt-add text { fill: var(--ink-3); font-size: 11px; }
+.bt-add text { fill: var(--ink-3); font-size: 12px; }
 .bt-add:hover text, .bt-add:focus-visible text { fill: var(--ink); text-decoration: underline; }
 .bt-edge { fill: none; stroke: var(--line-2); stroke-width: 1.2; }
 .bt-root-edge { stroke: var(--line); stroke-dasharray: 1 5; stroke-linecap: round; }
@@ -565,7 +565,7 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .bt-root { fill: var(--panel-solid); stroke: var(--ink-3); stroke-width: 1.5; }
 .bt-root-dot { fill: var(--ink-2); }
 .bt-title { cursor: pointer; outline: none; }
-.bt-title text { fill: var(--ink-2); font-size: 11px; font-weight: 600; }
+.bt-title text { fill: var(--ink-2); font-size: 12.5px; font-weight: 600; }
 .bt-path.on .bt-title text, .bt-title:hover text, .bt-title:focus-visible text { fill: var(--ink); }
 .bt-node { cursor: pointer; outline: none; }
 .bt-hit { fill: transparent; }
@@ -579,8 +579,28 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .bt-star { fill: none; stroke: var(--ink-3); stroke-width: 1.8; stroke-linejoin: round; }
 .bt-node.final.hecho .bt-star { fill: var(--bg); stroke: var(--bg); }
 .bt-node.final.actual .bt-star { stroke: var(--ink); }
-.bt-num { fill: var(--ink); font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bt-num { fill: var(--ink); font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .bt-node.bloqueado .bt-num { fill: var(--ink-3); font-weight: 500; }
-.bt-now text { fill: var(--ink); font-size: 10px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.bt-now text { fill: var(--ink); font-size: 11.5px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .bt-svg [role="button"]:focus-visible { outline: none; }
 @media (max-width: 700px) { .now-list { grid-template-columns: 1fr; } }
+
+/* Caminos: ficha del nodo, leyenda y foco al pasar el cursor */
+.now.empty { padding: 10px 16px; grid-template-columns: auto 1fr; align-items: center; display: flex; gap: 14px; }
+.now.empty .now-head { flex: none; }
+.now.empty p { margin: 0; }
+.bt-detail { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+.bt-detail p { margin: 0; }
+.bt-detail-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 280px; }
+.bt-detail-text strong { font-size: 15px; }
+.bt-detail-actions { flex: none; }
+.bt-legend { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.bt-legend .lg { width: 12px; height: 12px; display: inline-block; margin-left: 10px; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); background: var(--ink-3); }
+.bt-legend .lg:first-child { margin-left: 0; }
+.bt-legend .lg.hecho { background: var(--accent); }
+.bt-legend .lg.actual { background: var(--ink); }
+.bt-scroll:active { cursor: grabbing; }
+.bt-svg .bt-path { transition: opacity .15s; }
+.bt-svg:has(.bt-path:hover) .bt-path:not(:hover), .bt-svg:has(.bt-path.picked) .bt-path:not(.picked):not(:hover) { opacity: .55; }
+.bt-node.sel .bt-hex { stroke: var(--accent); stroke-width: 3; }
+@media (max-width: 700px) { .bt-scroll { max-height: 70vh; } .bt-detail-actions { width: 100%; } .bt-tools { flex-wrap: wrap; } .bt-legend { flex-basis: 100%; } .bt-tools .spacer { display: none; } .bt-tools { justify-content: flex-end; } }
