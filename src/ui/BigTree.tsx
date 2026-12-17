@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Area, Plan } from '../types';
 import { HUB_R, layoutTree, activePaths, type TreeNode } from '../lib/tree';
 import { iconPath } from './Icon';
+import { levelOf, pathsXp } from '../lib/level';
 import { dayKey } from '../lib/ids';
 import { isPlanned } from '../lib/practice';
 import { areaPath } from '../lib/areas';
@@ -49,6 +50,9 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [tick, setTick] = useState(0);
+  const [view, setView] = useState({ l: 0, t: 0, w: 0, h: 0 });
+  const readView = () => { const el = box.current; if (el) setView({ l: el.scrollLeft, t: el.scrollTop, w: el.clientWidth, h: el.clientHeight }); };
+  useEffect(readView, [zoom, tick]);
   const fit = (min: number, tall = false) => Math.min(1, Math.max(min, Math.min((box.current?.clientWidth ?? layout.width) / layout.width, tall ? (box.current?.clientHeight ?? window.innerHeight) / layout.height : Infinity)));
   // Cámara de juego: el mapa abre con zoom, centrado en lo que haces ahora (o en la raíz si no hay nada en curso).
   const mine = layout.zones.flatMap((z) => z.paths);
@@ -76,21 +80,27 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const drag = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
   const clamp = (z: number) => Math.min(1.5, Math.max(0.25, Math.round(z * 100) / 100));
 
+  const jump = (e: React.PointerEvent<SVGSVGElement>, smooth: boolean) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    aim(((e.clientX - r.left) / r.width) * layout.width, ((e.clientY - r.top) / r.height) * layout.height, zoom, smooth);
+  };
   const pick = (goalId: string, n: TreeNode) => { setSel({ goalId, stepId: n.stepId }); aim(layout.cx + n.x, layout.cy + n.y, Math.max(zoom, 1), true); };
-  const node = (n: TreeNode, goalId: string, pathTitle: string) => (
-    <g key={n.stepId} className={`bt-node ${n.state}${n.final ? ' final' : ''}${sel?.stepId === n.stepId ? ' sel' : ''}`} transform={`translate(${n.x} ${n.y})`} role="button" tabIndex={0}
-      aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => pick(goalId, n)} onKeyDown={key(() => pick(goalId, n))}>
-      <title>{`${n.index + 1}. ${n.title}`}</title>
-      <polygon points={hex(n.r + 7)} className="bt-hit" />
-      {n.state === 'actual' && <polygon points={hex(n.r)} className="bt-ring" />}
-      <polygon points={hex(n.r)} className="bt-hex" />
-      {n.final ? <path d={star} className="bt-star" transform="scale(.72)" />
-        : n.state === 'hecho' ? <path d="M-4.5 .4 L-1.3 3.6 L4.8 -3.4" className="bt-check" />
-        : n.state === 'bloqueado' ? <path d={iconPath('lock')} className="bt-lock" transform="translate(-7 -7.5) scale(.58)" />
-        : <text className="bt-num" y="3.6" textAnchor="middle">{n.index + 1}</text>}
-    </g>
-  );
-
+  const node = (n: TreeNode, goalId: string, pathTitle: string, icon: string) => {
+    const w = n.final ? 38 : 30, h = n.final ? 44 : 36;
+    return (
+      <g key={n.stepId} className={`bt-node ${n.state}${n.final ? ' final' : ''}${sel?.stepId === n.stepId ? ' sel' : ''}`} transform={`translate(${n.x} ${n.y})`} role="button" tabIndex={0}
+        aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => pick(goalId, n)} onKeyDown={key(() => pick(goalId, n))}>
+        <title>{n.state === 'bloqueado' ? `${n.index + 1}. Bloqueado` : `${n.index + 1}. ${n.title}`}</title>
+        <rect x={-w / 2 - 6} y={-h / 2 - 6} width={w + 12} height={h + 12} className="bt-hit" />
+        {n.state === 'actual' && <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="7" className="bt-ring" />}
+        <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="7" className="bt-hex" />
+        {n.final ? <path d={star} className="bt-star" transform="scale(.8)" />
+          : n.state === 'hecho' ? <path d="M-6 .6 L-1.8 4.8 L6.4 -4.6" className="bt-check" />
+          : n.state === 'bloqueado' ? <text className="bt-unk" y="3.6" textAnchor="middle">???</text>
+          : <g className="bt-card-icon" transform="translate(-8.4 -8.4) scale(.7)"><path d={icon} /></g>}
+      </g>
+    );
+  };
 
   const selGoal = sel ? plan.goals.find((g) => g.id === sel.goalId) : undefined;
   const selStep = sel ? plan.steps.find((x) => x.id === sel.stepId) : undefined;
@@ -100,6 +110,11 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
 
   const allSteps = mine.flatMap((p) => p.nodes);
   const totalSteps = allSteps.length, doneSteps = allSteps.filter((n) => n.state === 'hecho').length;
+  const lv = levelOf(pathsXp(plan));
+  const nextPath = hero ?? mine.find((p) => p.current);
+  const nextN = nextPath?.current ?? undefined;
+  const nextStep = nextN ? plan.steps.find((x) => x.id === nextN.stepId) : undefined;
+  const nextPlanned = nextStep ? isPlanned(practices, nextStep.id, today) : false;
   const empty = layout.zones.every((z) => !z.paths.length);
 
   return (
@@ -118,6 +133,18 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
               <button type="button" className="icon" aria-label="Cerrar" onClick={() => setSel(null)}>×</button>
             </div>
           </>
+        ) : nextPath && nextN && nextStep ? (
+          <>
+            <div className="bt-detail-text">
+              <span className="label bt-next-label">Tu siguiente paso · {nextPath.goal.title}</span>
+              <strong>{nextStep.title}</strong>
+              <span className="muted small">{nextStep.detail ? nextStep.detail.slice(0, 110) + (nextStep.detail.length > 110 ? '…' : '') : 'Pulsa un nodo para ver su paso. Arrastra para moverte y Ctrl + rueda para acercar.'}</span>
+            </div>
+            <div className="row bt-detail-actions">
+              <button type="button" className={`small ${nextPlanned ? 'ghost' : 'secondary'}`} onClick={() => onPractice(nextStep.id, today)}>{nextPlanned ? 'En Hoy ✓' : 'Practicar hoy'}</button>
+              <button type="button" className="small primary" onClick={() => pick(nextPath.goal.id, nextN)}>Ir al paso</button>
+            </div>
+          </>
         ) : <p className="muted small">Pulsa un nodo para ver su paso. Arrastra para moverte y Ctrl + rueda para acercar.</p>}
       </div>
       <div className="bt-tools">
@@ -130,8 +157,8 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
         <button type="button" className="ghost small" onClick={() => aim(layout.cx, layout.cy, fit(0.25, true), true)}>Ver todo</button>
       </div>
       <div className="bt-frame">
-      <div className="bt-hud" aria-label="Progreso"><span className="label">Superados</span><strong>{doneSteps}</strong><span className="muted">/ {totalSteps}</span><span className="bt-hud-bar"><i style={{ width: `${totalSteps ? (doneSteps / totalSteps) * 100 : 0}%` }} /></span></div>
-      <div className="bt-scroll" ref={box}
+      <div className="bt-hud" aria-label="Nivel de Caminos"><span className="bt-lv">NIV <b>{lv.level}</b></span><span className="bt-hud-xp">{lv.into} / {lv.need} XP</span><span className="bt-hud-bar"><i style={{ width: `${Math.round(lv.pct * 100)}%` }} /></span><span className="muted small bt-hud-sub">Superados {doneSteps} / {totalSteps}</span></div>
+      <div className="bt-scroll" ref={box} onScroll={readView}
         onPointerDown={(e) => { if ((e.target as Element).closest('[role="button"]') || e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!d) return; e.currentTarget.scrollLeft = d.l - (e.clientX - d.x); e.currentTarget.scrollTop = d.t - (e.clientY - d.y); }}
         onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
@@ -158,7 +185,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
                           const r0 = i === 0 ? HUB_R : p.nodes[i - 1].r, r1 = n.r;
                           return <line key={n.stepId} x1={from.x + (dx / len) * r0} y1={from.y + (dy / len) * r0} x2={n.x - (dx / len) * r1} y2={n.y - (dy / len) * r1} className={`bt-edge ${n.state === 'bloqueado' ? 'todo' : 'walked'}`} />;
                         })}
-                        {p.nodes.map((n) => node(n, p.goal.id, p.goal.title))}
+                        {p.nodes.map((n) => node(n, p.goal.id, p.goal.title, icon))}
                         {p.current && on && (
                           <g className="bt-now" transform={`translate(${p.current.x + (Math.cos(p.angle) >= 0 ? 1 : -1) * 20} ${p.current.y})`}>
                             {wrap(p.current.title, 18, 2).map((l, i) => <text key={i} y={i * 12 - 2} textAnchor={Math.cos(p.angle) >= 0 ? 'start' : 'end'}>{l}</text>)}
@@ -193,6 +220,16 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
           </g>
         </svg>
         {empty && <p className="muted bt-empty">Aún no tienes caminos. Pulsa «+ camino» en un ámbito para crear el primero.</p>}
+      </div>
+      <div className="bt-mini" aria-hidden="true">
+        <svg viewBox={`0 0 ${layout.width} ${layout.height}`}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); jump(e, true); }} onPointerMove={(e) => { if (e.buttons === 1) jump(e, false); }}>
+          <g transform={`translate(${layout.cx} ${layout.cy})`}>
+            {layout.zones.map((z) => <path key={z.key} d={wedge(z.angle - z.sector / 2, z.angle + z.sector / 2, 34, layout.outer)} className="bt-mini-wedge" style={{ '--h': z.hue ?? 0, '--s': z.hue === null ? '0%' : '60%' } as React.CSSProperties} />)}
+            {layout.zones.flatMap((z) => z.paths.flatMap((p) => p.nodes.map((n) => <circle key={n.stepId} cx={n.x} cy={n.y} r="17" className={`bt-mini-dot ${n.state}`} style={{ '--h': z.hue ?? 0, '--s': z.hue === null ? '0%' : '60%' } as React.CSSProperties} />)))}
+          </g>
+          <rect x={view.l / zoom} y={view.t / zoom} width={view.w / zoom} height={view.h / zoom} className="bt-mini-view" />
+        </svg>
       </div>
       </div>
     </div>
