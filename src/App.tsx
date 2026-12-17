@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Data, Note, Plan, Practice } from './types';
 import type { Store } from './store/types';
 import { localStore } from './store/local';
-import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './store/cloud';
+import { cloudStore, currentSession, readExcelsiorNights, readExcelsiorState, sb, signOut } from './store/cloud';
 import { BELIEF_TAG, BELIEF_TEMPLATE, journalFor, newNote, upsertNote } from './lib/notes';
 import { addDays, EMPTY_PLAN } from './lib/plan';
 import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practice';
@@ -74,6 +74,7 @@ export function App() {
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
   /** Partida de Excelsior de esta cuenta, tal cual (solo lectura, solo en memoria). */
   const [exState, setExState] = useState<unknown>(null);
+  const [exNights, setExNights] = useState<unknown[] | null>(null);
   const exRead = useRef(0);
   const pending = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -93,6 +94,7 @@ export function App() {
         try {
           const st = await readExcelsiorState(uid);
           if (st) { loaded.plan = { ...loaded.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) }; setExState(st); exRead.current = Date.now(); }
+          readExcelsiorNights(uid).then(setExNights);
         } catch { /* sin Excelsior: seguimos */ }
       }
       // Una sola vez: toda meta pasa a ser un camino. Antes se descarga una copia de lo que había.
@@ -229,6 +231,7 @@ export function App() {
       if (userId && Date.now() - exRead.current > 120_000) {
         exRead.current = Date.now();
         readExcelsiorState(userId).then((st) => { if (st) setExState(st); }).catch(() => {});
+        readExcelsiorNights(userId).then(setExNights);
       }
       if (!store?.refreshPlan || latestPlan.current) return;
       const fresh = await store.refreshPlan().catch(() => null);
@@ -290,7 +293,7 @@ export function App() {
   }, [savePlanNow]);
 
   // Informe semanal: se genera al abrir tras cerrar la semana (con los datos de Excelsior ya leídos).
-  useReportAuto({ plan: data.plan, areas: data.areas, notes: data.notes, practices, excelsior: exState, ready: boot === 'ready' && (!userId || exState !== null), onPlan: (p) => changePlan(p) });
+  useReportAuto({ plan: data.plan, areas: data.areas, notes: data.notes, practices, excelsior: exState, nights: exNights ?? undefined, ready: boot === 'ready' && (!userId || (exState !== null && exNights !== null)), onPlan: (p) => changePlan(p) });
 
   const togglePractice = async (stepId: string, day: string) => {
     if (!store) return;
@@ -469,7 +472,7 @@ export function App() {
             onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} />
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
-          <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} onChange={changePlan} /></>
+          <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} nights={exNights ?? undefined} onChange={changePlan} /></>
         ) : view === 'arbol' ? (
           <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
