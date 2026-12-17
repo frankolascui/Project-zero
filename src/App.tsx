@@ -25,7 +25,7 @@ import { ReviewView } from './ui/Review';
 import { RoutineView } from './ui/RoutineView';
 import { snapshotFrom } from './lib/habits';
 import { NotesView, type NoteFilter } from './ui/NotesView';
-import { ReportCard, useReportAuto } from './ui/ReportCard';
+import { useReportAuto } from './ui/ReportCard';
 import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
@@ -428,7 +428,7 @@ export function App() {
   const whereLabel = isFolder(store) ? `Carpeta «${store.folderName || 'tu carpeta'}»` : store?.kind === 'cloud' ? 'Nube' : 'Este navegador';
   const accountButton = (cls: 'nav') => store?.kind === 'cloud'
     ? <button type="button" className={cls} aria-label="Salir" title={`Salir (${email ?? 'cuenta'})`} onClick={async () => { await flush(); await signOut(); location.reload(); }}><Icon name="salir" />{cls === 'nav' && <span className="nav-label">Salir</span>}</button>
-    : <button type="button" className={cls} aria-label="Entrar con cuenta" title="Entrar con cuenta" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}><Icon name="entrar" />{cls === 'nav' && <span className="nav-label">Entrar con cuenta</span>}</button>;
+    : <button type="button" className={cls} aria-label="Entrar con cuenta" title="Entrar con cuenta" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}><Icon name="entrar" />{cls === 'nav' && <span className="nav-label">Entrar</span>}</button>;
 
   return (
     <div className={`app${folded ? ' folded' : ''}`}>
@@ -467,7 +467,7 @@ export function App() {
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
         {view === 'hoy' ? (
-          <Dashboard top={<ReportCard plan={data.plan} />} plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
+          <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
             onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} />
         ) : view === 'revision' ? (
@@ -489,7 +489,7 @@ export function App() {
             onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
           <NotesView title={areaFilter ? 'Notas del ámbito' : 'Notas'} kindTabs={areaFilter ? undefined : { value: kindFilter, onChange: (k) => { setKindFilter(k); setSelectedId(null); setDraft(null); } }} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
-            selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={(f) => createNew(f)}
+            selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={(f) => createNew(f)} onBack={() => { setDraft(null); setSelectedId(null); }}
             onQuickIdea={kind === 'idea' ? (text) => changeNote(newNote('idea', Date.now(), { title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })) : undefined}
             onChange={changeNote} onChangeMany={changeNotes} onDelete={deleteNote} onClearArea={() => setAreaFilter(null)}
             aboveEditor={(n) => (n.kind === 'diario' && n.day ? <DayCloseBox close={excelsiorDay(exState, n.day)?.close ?? null} /> : null)} />
