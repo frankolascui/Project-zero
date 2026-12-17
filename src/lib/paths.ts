@@ -93,7 +93,7 @@ export const pathSteps = (p: Plan, goalId: string) => p.steps.filter((s) => s.go
 
 // ---------- Editar un camino ----------
 
-export const updatePath = (p: Plan, goalId: string, patch: Partial<Pick<Goal, 'title' | 'why' | 'areaId'>>): Plan =>
+export const updatePath = (p: Plan, goalId: string, patch: Partial<Pick<Goal, 'title' | 'why' | 'areaId' | 'pinned'>>): Plan =>
   ({ ...p, goals: p.goals.map((g) => (g.id === goalId ? { ...g, ...patch } : g)) });
 
 const renumber = (p: Plan, goalId: string, ordered: Step[]): Plan => {

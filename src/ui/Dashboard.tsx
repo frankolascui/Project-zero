@@ -11,7 +11,7 @@ import { Editor } from './Editor';
 import { ExcelsiorToday, DayCloseBox } from './ExcelsiorBits';
 import type { ExcelsiorDay } from '../lib/excelsior';
 
-type Go = (v: 'arbol' | 'revision' | 'ambitos') => void;
+type Go = (v: 'arbol' | 'revision') => void;
 interface Props {
   /** Aviso arriba del todo (informe semanal), dentro del mismo scroll. */
   top?: ReactNode;
@@ -101,7 +101,7 @@ export function Dashboard({ top, plan, areas, today, journal, practices, onToggl
 
           <div className="card">
             <p className="label">Base por ámbito</p>
-            {!bases.length && <p className="muted small">Asigna tus hábitos de Excelsior a ámbitos en <button type="button" className="link" onClick={() => go('ambitos')}>Caminos → Ámbitos</button>.</p>}
+            {!bases.length && <p className="muted small">Aún no hay hábitos de Excelsior asignados a ámbitos.</p>}
             {bases.map(({ area, b }) => {
               const r = b.thisWeek ?? 0, C = 2 * Math.PI * 16;
               return (

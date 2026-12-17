@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { clampXp } from '../lib/practice';
 import { useNoteLinks } from './NoteLinks';
 import { Icon } from './Icon';
+import { BigTree } from './BigTree';
+import { NowStrip } from './NowStrip';
 import type { StepState } from '../lib/paths';
 import type { Step } from '../types';
 import type { Area, Plan, Practice } from '../types';
@@ -14,73 +16,36 @@ import { addDays } from '../lib/plan';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
   saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps,
-  addPathStep, editPathStep, treeBranches, addStepNote, removeStepNote, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
+  addPathStep, editPathStep, addStepNote, removeStepNote, movePathStep, removePathStep, updatePath, type PathDraft, type PathStepDraft,
 } from '../lib/paths';
 
 interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
-interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void }
+interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void; onOpenArea: (id: string) => void }
 
-export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath }: Props) {
-  const [open, setOpen] = useState<string | null>(null);
+export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath, onOpenArea }: Props) {
+  const [open, setOpen] = useState<{ id: string; step: string | null } | null>(null);
   const [creating, setCreating] = useState<string | null | false>(false); // false = cerrado; string/null = ámbito elegido
   const paths = plan.goals.filter((g) => g.path && g.status !== 'descartada');
-  const current = paths.find((g) => g.id === open);
+  const current = paths.find((g) => g.id === open?.id);
 
-  if (current) return <PathMap plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} />;
+  if (current) return <PathMap key={current.id} initialStep={open?.step ?? null} plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} />;
 
-  const today = dayKey(Date.now());
-  const branches = treeBranches(areas, paths);
-  const todayCount = practicesOn(practices, today).length;
+  const todayCount = practicesOn(practices, dayKey(Date.now())).length;
+  const openPath = (id: string, step: string | null) => setOpen({ id, step });
 
   return (
     <div className="paths">
       {creating !== false
         ? <NewPath areas={areas} initialArea={creating} onCancel={() => setCreating(false)} onCreate={(d) => {
             const { plan: p, goal } = createPath(plan, d, Date.now());
-            onPlan(p); setCreating(false); setOpen(goal.id);
+            onPlan(p); setCreating(false); openPath(goal.id, null);
           }} />
-        : <div className="row"><button type="button" className="primary" onClick={() => setCreating(null)}>+ Nuevo camino</button>
-            <span className="muted small">{paths.length} {paths.length === 1 ? 'camino' : 'caminos'} · {todayCount} en Hoy</span></div>}
-      {paths.length === 0 && creating === false && <p className="muted">Aún no tienes caminos. Crea uno: por ejemplo «Backflip», y la app te lo parte en pasos (salto → tuck jump → … → backflip).</p>}
-      <ol className="skilltree">
-        {branches.map(({ area, items }) => (
-          <li key={area?.id ?? 'none'} className={`branch${items.length ? '' : ' quiet'}`}>
-            <div className="branch-head">
-              <span className="branch-dot" />
-              <strong>{area ? area.name : 'Sin ámbito'}</strong>
-              {area && <span className={`phase ${plan.phases[area.id]?.phase ?? 'base'}`}>{plan.phases[area.id]?.phase === 'estable' ? 'Estable' : 'Base'}</span>}
-              <span className="spacer" />
-              {area && <button type="button" className="ghost small" onClick={() => setCreating(area.id)} title={`Nuevo camino en ${area.name}`}>+ Camino</button>}
-            </div>
-            {items.length > 0 && (
-              <ul className="branch-paths">
-                {items.map((g) => {
-                  const pr = pathProgress(plan, g.id);
-                  const pct = pr.total ? pr.done / pr.total : 0;
-                  const C = 2 * Math.PI * 18;
-                  const inToday = pr.current ? isPlanned(practices, pr.current.id, today) : false;
-                  const sub = g.areaId && area && g.areaId !== area.id ? areaPath(areas, g.areaId).split(' › ').slice(1).join(' › ') : '';
-                  return (
-                    <li key={g.id}>
-                      <button type="button" className={`skill${pr.current ? '' : ' done'}`} onClick={() => setOpen(g.id)}>
-                        <svg className="skill-ring" viewBox="0 0 44 44" aria-hidden="true">
-                          <circle className="track" cx="22" cy="22" r="18" />
-                          <circle className="val" cx="22" cy="22" r="18" strokeDasharray={`${pct * C} ${C}`} />
-                          <text x="22" y="26.5" textAnchor="middle">{pr.current ? `${pr.done}/${pr.total}` : '★'}</text>
-                        </svg>
-                        <span className="skill-text">
-                          <strong>{g.title}</strong>
-                          <span className="muted small">{sub ? `${sub} · ` : ''}{pr.current ? `Ahora: ${pr.current.title}` : 'Completado'}{inToday ? ' · en Hoy' : ''}</span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ol>
+        : <>
+            <NowStrip areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} />
+            <div className="row"><button type="button" className="primary" onClick={() => setCreating(null)}>+ Nuevo camino</button>
+              <span className="muted small">{paths.length} {paths.length === 1 ? 'camino' : 'caminos'} · {todayCount} en Hoy</span></div>
+            <BigTree areas={areas} plan={plan} practices={practices} onOpen={openPath} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} />
+          </>}
     </div>
   );
 }
@@ -115,11 +80,11 @@ function StepNotes({ plan, onPlan, goalTitle, areaId, stepId, stepTitle }: { pla
   );
 }
 
-function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, onDeletePath }: PracticeProps & { plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
+function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, onDeletePath, initialStep }: PracticeProps & { initialStep: string | null; plan: Plan; goalId: string; areas: Area[]; onPlan: (p: Plan) => void; onBack: () => void }) {
   const goal = plan.goals.find((g) => g.id === goalId)!;
   const states = pathState(plan, goalId);
   const pr = pathProgress(plan, goalId);
-  const [sel, setSel] = useState<string | null>(pr.current?.id ?? null);
+  const [sel, setSel] = useState<string | null>(initialStep ?? pr.current?.id ?? null);
   const today = dayKey(Date.now());
   const chosen = states.find((x) => x.step.id === sel);
   const [editing, setEditing] = useState(false);
@@ -130,6 +95,8 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
       <div className="row">
         <button type="button" className="ghost" onClick={onBack}>← Caminos</button>
         <span className="spacer" />
+        {pr.current && <button type="button" className="ghost small" onClick={() => onPlan(updatePath(plan, goalId, { pinned: !goal.pinned }))}
+          title="Lo que fijas aparece arriba, en «Ahora»">{goal.pinned ? 'Quitar de Ahora' : 'Fijar en Ahora'}</button>}
         <button type="button" className="ghost small" onClick={() => setEditing(true)}>Editar camino</button>
         <button type="button" className="ghost small danger" onClick={() => {
           if (window.confirm(`¿Borrar el camino «${goal.title}» y su progreso?`)) {

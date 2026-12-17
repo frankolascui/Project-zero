@@ -49,6 +49,8 @@ export interface Goal {
   createdAt: number;
   /** Camino estilo Duolingo: sus progresiones se desbloquean una a una. */
   path?: boolean;
+  /** Fijado a mano en «Ahora» (lo que estás haciendo ahora). */
+  pinned?: boolean;
 }
 
 /** Progresión: un hito intermedio con fecha (trimestre, mes) entre la meta y las acciones. */
