@@ -75,6 +75,7 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
         <button type="button" className="ghost small" aria-label="Acercar" onClick={() => setZoom((z) => clamp(z + 0.15))}>+</button>
         <button type="button" className="ghost small" onClick={() => setZoom(fit(0.25, true))}>Ajustar</button>
       </div>
+      {empty && <p className="muted bt-empty">Aún no tienes caminos. Pulsa «+ camino» en un ámbito para crear el primero.</p>}
       <div className="bt-scroll" ref={box}>
         <svg className="bt-svg" width={layout.width * zoom} height={layout.height * zoom} viewBox={`0 0 ${layout.width} ${layout.height}`} role="group" aria-label="Árbol de caminos">
           <g transform={`translate(${layout.cx} ${layout.cy})`}>
@@ -133,7 +134,6 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
             })}
           </g>
         </svg>
-        {empty && <p className="muted bt-empty">Aún no tienes caminos. Pulsa «+ camino» en un ámbito para crear el primero.</p>}
       </div>
     </div>
   );
