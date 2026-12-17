@@ -1,6 +1,6 @@
 // SSS: segundo cerebro. Diario, notas, ideas y skill tree; datos en Supabase (cuenta de Excelsior) o en este navegador.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Area, Data, Note, Plan, Practice } from './types';
+import type { Data, Note, Plan, Practice } from './types';
 import type { Store } from './store/types';
 import { localStore } from './store/local';
 import { cloudStore, currentSession, readExcelsiorState, sb, signOut } from './store/cloud';
@@ -22,7 +22,7 @@ import { dayKey } from './lib/ids';
 import { Dashboard } from './ui/Dashboard';
 import { Icon } from './ui/Icon';
 import { ReviewView } from './ui/Review';
-import { Base } from './ui/Base';
+import { RoutineView } from './ui/RoutineView';
 import { snapshotFrom } from './lib/habits';
 import { NotesView, type NoteFilter } from './ui/NotesView';
 import { ReportCard, useReportAuto } from './ui/ReportCard';
@@ -33,12 +33,12 @@ import { folderStore, type DirLike, type FolderStore } from './store/folder';
 import { askVault, savedVault, vaultReady, vaultSupported, type VaultDir } from './lib/vault';
 import { FolderGate } from './ui/FolderCard';
 
-// Menú de 4: Hoy, Caminos, Notas y Grafo. Base vive en Caminos → Ámbitos, la revisión se abre desde Hoy
-// y Ajustes (importar / exportar) va abajo del menú.
-type View = 'hoy' | 'arbol' | 'revision' | 'notas' | 'grafo' | 'datos';
+// Menú: Hoy, Caminos, Rutina, Notas y Grafo. La revisión se abre desde Hoy y Ajustes va abajo del menú.
+type View = 'hoy' | 'arbol' | 'rutina' | 'revision' | 'notas' | 'grafo' | 'datos';
 const NAV: { id: View; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
   { id: 'arbol', label: 'Caminos' },
+  { id: 'rutina', label: 'Rutina' },
   { id: 'notas', label: 'Notas' },
   { id: 'grafo', label: 'Grafo' },
 ];
@@ -69,7 +69,6 @@ export function App() {
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
   const [kindFilter, setKindFilter] = useState<NoteFilter>(null);
-  const [treeTab, setTreeTab] = useState<'caminos' | 'ambitos'>('caminos');
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
   const [practices, setPractices] = useState<Practice[]>([]);
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
@@ -364,11 +363,6 @@ export function App() {
     if (data.notes.some((x) => x.id === n.id)) await store?.deleteNote(n.id).catch((e) => setStatus((e as Error).message));
   };
 
-  const saveAreas = async (areas: Area[]) => {
-    setData((d) => ({ ...d, areas }));
-    try { await store?.saveAreas(areas); setStatus('ok'); } catch (e) { setStatus(`No se pudo guardar el árbol: ${(e as Error).message}`); }
-  };
-
   const go = (v: View) => {
     setView(v);
     setAreaFilter(null);
@@ -429,49 +423,32 @@ export function App() {
   const statusText = status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status;
   const statusDot = <span className={`dot${status === 'saving' ? ' saving' : status !== 'ok' ? ' error' : ''}`} aria-label={statusText} />;
   const whereLabel = isFolder(store) ? `Carpeta «${store.folderName || 'tu carpeta'}»` : store?.kind === 'cloud' ? 'Nube' : 'Este navegador';
-  const accountButton = (cls: 'icon' | 'nav') => store?.kind === 'cloud'
+  const accountButton = (cls: 'nav') => store?.kind === 'cloud'
     ? <button type="button" className={cls} aria-label="Salir" title={`Salir (${email ?? 'cuenta'})`} onClick={async () => { await flush(); await signOut(); location.reload(); }}><Icon name="salir" />{cls === 'nav' && <span className="nav-label">Salir</span>}</button>
     : <button type="button" className={cls} aria-label="Entrar con cuenta" title="Entrar con cuenta" onClick={() => { localStorage.removeItem(LOCAL_FLAG); location.reload(); }}><Icon name="entrar" />{cls === 'nav' && <span className="nav-label">Entrar con cuenta</span>}</button>;
-
-  const baseView = (
-    <Base plan={data.plan} areas={data.areas} onChange={changePlan}
-      readCloud={store?.kind === 'cloud' && userId ? async () => {
-        const st = await readExcelsiorState(userId);
-        if (!st) throw new Error('No hay partida de Excelsior en esta cuenta.');
-        changePlan({ ...data.plan, excelsior: snapshotFrom(st, 'nube', Date.now()) });
-      } : null} />
-  );
 
   return (
     <div className={`app${folded ? ' folded' : ''}`}>
       <nav className="side" aria-label="Secciones">
-        <div className="side-top">
-          <span className="side-brand">Project Zero</span>
-          <button type="button" className="icon side-fold" onClick={toggleFold} aria-expanded={!folded}
-            aria-label={folded ? 'Abrir la barra lateral' : 'Cerrar la barra lateral'} title={`${folded ? 'Abrir' : 'Cerrar'} la barra lateral (Ctrl+B)`}><Icon name="panel" /></button>
-        </div>
+        <button type="button" className="nav side-fold" onClick={toggleFold} aria-expanded={!folded} data-label={folded ? 'Abrir la barra' : 'Cerrar la barra'}
+          aria-label={folded ? 'Abrir la barra lateral' : 'Cerrar la barra lateral'} title={`${folded ? 'Abrir' : 'Cerrar'} la barra lateral (Ctrl+B)`}>
+          <Icon name="panel" /><span className="nav-label">Project Zero</span>
+        </button>
         {NAV.map((n) => (
-          <button key={n.id} type="button" aria-label={n.label} aria-current={view === n.id ? 'page' : undefined} title={`${n.label} · Ctrl + ↑ / ↓ para cambiar de sección`}
+          <button key={n.id} type="button" data-label={n.label} aria-label={n.label} aria-current={view === n.id ? 'page' : undefined} title={`${n.label} · Ctrl + ↑ / ↓ para cambiar de sección`}
             className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}>
             <Icon name={n.id} /><span className="nav-label">{n.label}</span>
           </button>
         ))}
-        <button type="button" className={`nav mob-only${view === 'datos' ? ' on' : ''}`} onClick={() => setSheet(true)} aria-haspopup="dialog">
+        <button type="button" className={`nav mob-only${view === 'datos' ? ' on' : ''}`} data-label="Más" onClick={() => setSheet(true)} aria-haspopup="dialog">
           <Icon name="mas" /><span className="nav-label">Más</span>{statusDot}
         </button>
-        <div className="side-foot">
-          <button type="button" aria-label="Ajustes" className={`nav${view === 'datos' ? ' on' : ''}`} onClick={() => go('datos')} title="Ajustes · carpeta, importar y exportar">
-            <Icon name="ajustes" /><span className="nav-label">Ajustes</span>
-          </button>
-          <div className="me" title={statusText}>
-            <span className="me-ava" aria-hidden="true">{(email?.trim()[0] ?? '·').toUpperCase()}</span>
-            <span className="me-txt">
-              <span className="me-name">{email ?? 'Sin cuenta'}</span>
-              <span className="me-sub">{statusDot}{whereLabel}</span>
-            </span>
-            {accountButton('icon')}
-          </div>
-        </div>
+        <span className="rail-sep" />
+        <button type="button" aria-label="Ajustes" data-label="Ajustes" className={`nav side-only${view === 'datos' ? ' on' : ''}`} onClick={() => go('datos')} title="Ajustes · carpeta, importar y exportar">
+          <Icon name="ajustes" /><span className="nav-label">Ajustes</span>
+        </button>
+        <span className="side-only side-status" title={`${statusText} · ${whereLabel}`}>{statusDot}<span className="nav-label">{whereLabel}</span></span>
+        <span className="side-only">{accountButton('nav')}</span>
       </nav>
       {sheet && (
         <div className="sheet-overlay" role="dialog" aria-modal="true" aria-label="Más" onClick={() => setSheet(false)}>
@@ -489,13 +466,15 @@ export function App() {
         {view === 'hoy' ? (
           <Dashboard top={<ReportCard plan={data.plan} />} plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={(v) => { if (v === 'ambitos') { setTreeTab('ambitos'); go('arbol'); } else { if (v === 'arbol') setTreeTab('caminos'); go(v); } }} />
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} />
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} onChange={changePlan} /></>
         ) : view === 'arbol' ? (
-          <SkillTree key={treeTab} initialTab={treeTab} base={baseView} areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
-            practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onChange={saveAreas} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
+          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
+            practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
+        ) : view === 'rutina' ? (
+          <RoutineView plan={data.plan} onPlan={changePlan} />
         ) : view === 'grafo' ? (
           <GraphView notes={data.notes} areas={data.areas} plan={data.plan} options={graphOpts} onOptions={setGraphOpts} onOpen={linkApi.open} />
         ) : view === 'datos' ? (
