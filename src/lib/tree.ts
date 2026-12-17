@@ -1,4 +1,4 @@
-// Árbol grande de caminos: reparte los ámbitos en zonas de color y los pasos de cada camino en cadenas verticales.
+// Árbol grande de caminos, radial: reparte los ámbitos en sectores de color y los pasos de cada camino en ramas.
 // Solo calcula posiciones; el dibujo está en ui/BigTree.tsx.
 import type { Area, Goal, Plan, Practice } from '../types';
 import { treeBranches, pathState, type StepState } from './paths';
@@ -17,36 +17,56 @@ export function areaHue(areas: Area[], areaId: string | null): number | null {
   return (60 + i * 47) % 360;
 }
 
-export const PATH_W = 132, ZONE_PAD = 18, ZONE_MIN = 168, ZONE_GAP = 14;
-export const ROOT_Y = 40, ZONE_TOP = 84, HUB_Y = 124, TITLE_Y = 214, FIRST_Y = 282, STEP = 68, NODE_R = 17, FINAL_R = 22;
+/** Árbol radial: la raíz en el centro, un ámbito por sector del círculo y cada camino como una rama hacia fuera. */
+export const NODE_R = 11, FINAL_R = 15, HUB_R = 24, STEP = 38, FIRST_GAP = 46, MIN_GAP = 46;
 
 export interface TreeNode { stepId: string; title: string; index: number; x: number; y: number; r: number; state: StepState; final: boolean }
-export interface TreePath { goal: Goal; x: number; nodes: TreeNode[]; current: TreeNode | null }
-export interface TreeZone { key: string; area: Area | null; hue: number | null; x: number; w: number; hubX: number; paths: TreePath[] }
-export interface TreeLayout { width: number; height: number; rootX: number; zones: TreeZone[] }
+export interface TreePath { goal: Goal; angle: number; nodes: TreeNode[]; current: TreeNode | null; tip: { x: number; y: number; anchor: 'start' | 'middle' | 'end' } }
+export interface TreeZone {
+  key: string; area: Area | null; hue: number | null; angle: number; sector: number;
+  hub: { x: number; y: number }; extent: number; label: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }; paths: TreePath[];
+}
+/** Coordenadas con la raíz en (cx, cy) dentro de un lienzo de width × height. */
+export interface TreeLayout { width: number; height: number; cx: number; cy: number; outer: number; hubRadius: number; zones: TreeZone[] }
+
+const anchorOf = (angle: number): 'start' | 'middle' | 'end' => { const c = Math.cos(angle); return c > 0.35 ? 'start' : c < -0.35 ? 'end' : 'middle'; };
 
 export function layoutTree(areas: Area[], plan: Plan): TreeLayout {
   const goals = plan.goals.filter((g) => g.path && g.status !== 'descartada');
   const branches = treeBranches(areas, goals);
-  let x = ZONE_GAP;
-  let bottom = 0;
-  const zones: TreeZone[] = branches.map(({ area, items }) => {
-    const w = Math.max(ZONE_MIN, items.length * PATH_W + 2 * ZONE_PAD);
-    const paths: TreePath[] = items.map((goal, k) => {
-      const px = x + ZONE_PAD + PATH_W * k + PATH_W / 2;
+  const n = Math.max(branches.length, 1);
+  const sector = (2 * Math.PI) / n;
+  const most = Math.max(1, ...branches.map((b) => b.items.length));
+  const hubRadius = Math.max(150, (most * MIN_GAP) / (sector * 0.9) - FIRST_GAP);
+  const pt = (angle: number, r: number, wobble = 0) => ({ x: Math.cos(angle) * r - Math.sin(angle) * wobble, y: Math.sin(angle) * r + Math.cos(angle) * wobble });
+  let outer = hubRadius + 120;
+
+  const zones: TreeZone[] = branches.map(({ area, items }, k) => {
+    const angle = -Math.PI / 2 + (k + 0.5) * sector;
+    const m = items.length;
+    const spread = Math.min((sector * 0.8) / Math.max(m, 1), 0.34);
+    let extent = hubRadius + 90;
+    const paths: TreePath[] = items.map((goal, j) => {
+      const a = angle + (j - (m - 1) / 2) * spread;
       const states = pathState(plan, goal.id);
       const nodes: TreeNode[] = states.map(({ step, state }, i) => {
         const final = i === states.length - 1;
-        return { stepId: step.id, title: step.title, index: i, x: px, y: FIRST_Y + i * STEP, r: final ? FINAL_R : NODE_R, state, final };
+        const d = hubRadius + FIRST_GAP + i * STEP;
+        const p = pt(a, d, (i % 2 ? 1 : -1) * 5);
+        return { stepId: step.id, title: step.title, index: i, x: p.x, y: p.y, r: final ? FINAL_R : NODE_R, state, final };
       });
-      if (nodes.length) bottom = Math.max(bottom, nodes[nodes.length - 1].y + 84);
-      return { goal, x: px, nodes, current: nodes.find((n) => n.state === 'actual') ?? null };
+      const last = hubRadius + FIRST_GAP + Math.max(nodes.length - 1, 0) * STEP;
+      extent = Math.max(extent, last + 40);
+      const tip = pt(a, last + 34);
+      return { goal, angle: a, nodes, current: nodes.find((x) => x.state === 'actual') ?? null, tip: { ...tip, anchor: anchorOf(a) } };
     });
-    const zone: TreeZone = { key: area?.id ?? 'none', area, hue: areaHue(areas, area?.id ?? null), x, w, hubX: x + w / 2, paths };
-    x += w + ZONE_GAP;
-    return zone;
+    outer = Math.max(outer, extent + 90);
+    return { key: area?.id ?? 'none', area, hue: areaHue(areas, area?.id ?? null), angle, sector, hub: pt(angle, hubRadius), extent, label: { ...pt(angle, extent + 62), anchor: anchorOf(angle) }, paths };
   });
-  return { width: Math.max(x, 320), height: Math.max(bottom, 420), rootX: Math.max(x, 320) / 2, zones };
+
+  // Los nombres de los ámbitos laterales son anchos: más margen a los lados que arriba y abajo.
+  const mx = outer + 200, my = outer + 90;
+  return { width: mx * 2, height: my * 2, cx: mx, cy: my, outer, hubRadius, zones };
 }
 
 /** Caminos «en curso»: los que fijaste a mano y los que has practicado en los últimos 14 días o tienes en Hoy/mañana. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AREAS } from './areas';
 import { EMPTY_PLAN } from './plan';
-import { activePaths, areaHue, layoutTree, PATH_W } from './tree';
+import { activePaths, areaHue, layoutTree } from './tree';
 import type { Goal, Plan, Practice, Step } from '../types';
 
 const goal = (id: string, areaId: string | null, extra: Partial<Goal> = {}): Goal => ({ id, title: id, areaId, why: '', deadline: '', status: 'activa', createdAt: 1, path: true, ...extra });
@@ -9,23 +9,32 @@ const steps = (goalId: string, n: number, done = 0): Step[] => Array.from({ leng
 const plan = (goals: Goal[], st: Step[]): Plan => ({ ...EMPTY_PLAN, goals, steps: st });
 const pr = (goalId: string, day: string): Practice => ({ id: goalId + day, day, goalId, stepId: goalId + '0', pathTitle: '', title: '', drill: '', xp: 15, doneAt: null });
 
-describe('árbol grande', () => {
-  it('una zona por ámbito y un nodo por paso', () => {
+describe('árbol grande (radial)', () => {
+  it('un sector por ámbito y un nodo por paso', () => {
     const p = plan([goal('a', 'salud'), goal('b', 'salud'), goal('c', 'fisica')], [...steps('a', 4, 1), ...steps('b', 3), ...steps('c', 5)]);
     const l = layoutTree(DEFAULT_AREAS, p);
     expect(l.zones).toHaveLength(7);
+    expect(new Set(l.zones.map((z) => z.angle.toFixed(3))).size).toBe(7);
     const salud = l.zones.find((z) => z.key === 'salud')!;
     expect(salud.paths).toHaveLength(2);
-    expect(salud.w).toBeGreaterThanOrEqual(2 * PATH_W);
     expect(salud.paths[0].nodes.map((n) => n.state)).toEqual(['hecho', 'actual', 'bloqueado', 'bloqueado']);
     expect(salud.paths[0].nodes[3].final).toBe(true);
     expect(salud.paths[0].current?.index).toBe(1);
+    const d = salud.paths[0].nodes.map((n) => Math.hypot(n.x, n.y));
+    expect(d).toEqual([...d].sort((x, y) => x - y)); // las ramas crecen hacia fuera
   });
-  it('las zonas no se solapan y los caminos sin ámbito van aparte', () => {
+  it('los nodos de ramas distintas no se tocan, ni con muchos caminos en un ámbito', () => {
+    const goals = Array.from({ length: 5 }, (_, i) => goal(`g${i}`, 'salud')).concat([goal('x', 'mente'), goal('y', 'mente')]);
+    const l = layoutTree(DEFAULT_AREAS, plan(goals, goals.flatMap((g) => steps(g.id, 6))));
+    const all = l.zones.flatMap((z) => z.paths.flatMap((p) => p.nodes));
+    let min = Infinity;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) min = Math.min(min, Math.hypot(all[i].x - all[j].x, all[i].y - all[j].y));
+    expect(min).toBeGreaterThan(2 * 11);
+  });
+  it('los caminos sin ámbito van en un sector aparte', () => {
     const l = layoutTree(DEFAULT_AREAS, plan([goal('a', null)], steps('a', 3)));
-    const last = l.zones[l.zones.length - 1];
-    expect(last.area).toBeNull();
-    for (let i = 1; i < l.zones.length; i++) expect(l.zones[i].x).toBeGreaterThanOrEqual(l.zones[i - 1].x + l.zones[i - 1].w);
+    expect(l.zones).toHaveLength(8);
+    expect(l.zones[7].area).toBeNull();
   });
   it('colores: fijos por ámbito por defecto, subámbitos heredan, sin ámbito = null', () => {
     const areas = [...DEFAULT_AREAS, { id: 'x', name: 'Sub', parentId: 'salud', order: 0 }];
