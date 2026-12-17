@@ -44,17 +44,27 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const [sel, setSel] = useState<{ goalId: string; stepId: string } | null>(null);
   const layout = layoutTree(areas, plan);
   const today = dayKey(Date.now());
-  const active = new Set(activePaths(plan, practices, today).map((a) => a.goal.id));
+  const activeList = activePaths(plan, practices, today);
+  const active = new Set(activeList.map((a) => a.goal.id));
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
+  const [tick, setTick] = useState(0);
   const fit = (min: number, tall = false) => Math.min(1, Math.max(min, Math.min((box.current?.clientWidth ?? layout.width) / layout.width, tall ? (box.current?.clientHeight ?? window.innerHeight) / layout.height : Infinity)));
-  useLayoutEffect(() => { setZoom(fit(0.7)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Al abrir (y al ajustar) el centro del árbol queda a la vista.
+  // Cámara de juego: el mapa abre con zoom, centrado en lo que haces ahora (o en la raíz si no hay nada en curso).
+  const mine = layout.zones.flatMap((z) => z.paths);
+  const hero = mine.find((p) => p.goal.id === activeList[0]?.goal.id);
+  const heroNode = hero ? hero.current ?? hero.nodes[0] : undefined;
+  const focus = { x: layout.cx + (heroNode?.x ?? 0), y: layout.cy + (heroNode?.y ?? 0) };
+  const START_ZOOM = 1.2;
+  const camera = useRef<{ x: number; y: number; smooth: boolean } | null>(null);
+  const aim = (x: number, y: number, z: number, smooth: boolean) => { camera.current = { x, y, smooth }; setZoom(z); setTick((t) => t + 1); };
+  useLayoutEffect(() => { aim(focus.x, focus.y, START_ZOOM, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [zoom]);
+    const el = box.current, c = camera.current;
+    if (!el || !c) return;
+    camera.current = null;
+    el.scrollTo({ left: c.x * zoom - el.clientWidth / 2, top: c.y * zoom - el.clientHeight / 2, behavior: c.smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  }, [zoom, tick]);
   // Arrastrar para moverte y Ctrl + rueda para acercar, como en un mapa.
   useEffect(() => {
     const el = box.current;
@@ -66,14 +76,17 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const drag = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
   const clamp = (z: number) => Math.min(1.5, Math.max(0.25, Math.round(z * 100) / 100));
 
+  const pick = (goalId: string, n: TreeNode) => { setSel({ goalId, stepId: n.stepId }); aim(layout.cx + n.x, layout.cy + n.y, Math.max(zoom, 1), true); };
   const node = (n: TreeNode, goalId: string, pathTitle: string) => (
     <g key={n.stepId} className={`bt-node ${n.state}${n.final ? ' final' : ''}${sel?.stepId === n.stepId ? ' sel' : ''}`} transform={`translate(${n.x} ${n.y})`} role="button" tabIndex={0}
-      aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => setSel({ goalId, stepId: n.stepId })} onKeyDown={key(() => setSel({ goalId, stepId: n.stepId }))}>
+      aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => pick(goalId, n)} onKeyDown={key(() => pick(goalId, n))}>
       <title>{`${n.index + 1}. ${n.title}`}</title>
       <polygon points={hex(n.r + 7)} className="bt-hit" />
+      {n.state === 'actual' && <polygon points={hex(n.r)} className="bt-ring" />}
       <polygon points={hex(n.r)} className="bt-hex" />
       {n.final ? <path d={star} className="bt-star" transform="scale(.72)" />
         : n.state === 'hecho' ? <path d="M-4.5 .4 L-1.3 3.6 L4.8 -3.4" className="bt-check" />
+        : n.state === 'bloqueado' ? <path d={iconPath('lock')} className="bt-lock" transform="translate(-7 -7.5) scale(.58)" />
         : <text className="bt-num" y="3.6" textAnchor="middle">{n.index + 1}</text>}
     </g>
   );
@@ -85,6 +98,8 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const planned = selStep ? isPlanned(practices, selStep.id, today) : false;
   const stateText = selNode?.state === 'hecho' ? 'Superado' : selNode?.state === 'actual' ? 'Ahora' : 'Bloqueado';
 
+  const allSteps = mine.flatMap((p) => p.nodes);
+  const totalSteps = allSteps.length, doneSteps = allSteps.filter((n) => n.state === 'hecho').length;
   const empty = layout.zones.every((z) => !z.paths.length);
 
   return (
@@ -108,11 +123,14 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
       <div className="bt-tools">
         <span className="bt-legend muted small" aria-hidden="true"><i className="lg hecho" />Superado <i className="lg actual" />Ahora <i className="lg bloqueado" />Bloqueado</span>
         <span className="spacer" />
-        <button type="button" className="ghost small" aria-label="Alejar" onClick={() => setZoom((z) => clamp(z - 0.15))}>−</button>
+        <button type="button" className="ghost small" aria-label="Alejar" onClick={() => { const z = clamp(zoom - 0.15); const el = box.current; aim(el ? (el.scrollLeft + el.clientWidth / 2) / zoom : focus.x, el ? (el.scrollTop + el.clientHeight / 2) / zoom : focus.y, z, false); }}>−</button>
         <span className="muted small bt-zoom">{Math.round(zoom * 100)} %</span>
-        <button type="button" className="ghost small" aria-label="Acercar" onClick={() => setZoom((z) => clamp(z + 0.15))}>+</button>
-        <button type="button" className="ghost small" onClick={() => setZoom(fit(0.25, true))}>Ajustar</button>
+        <button type="button" className="ghost small" aria-label="Acercar" onClick={() => { const z = clamp(zoom + 0.15); const el = box.current; aim(el ? (el.scrollLeft + el.clientWidth / 2) / zoom : focus.x, el ? (el.scrollTop + el.clientHeight / 2) / zoom : focus.y, z, false); }}>+</button>
+        <button type="button" className="ghost small" onClick={() => aim(focus.x, focus.y, START_ZOOM, true)}>Centrar</button>
+        <button type="button" className="ghost small" onClick={() => aim(layout.cx, layout.cy, fit(0.25, true), true)}>Ver todo</button>
       </div>
+      <div className="bt-frame">
+      <div className="bt-hud" aria-label="Progreso"><span className="label">Superados</span><strong>{doneSteps}</strong><span className="muted">/ {totalSteps}</span><span className="bt-hud-bar"><i style={{ width: `${totalSteps ? (doneSteps / totalSteps) * 100 : 0}%` }} /></span></div>
       <div className="bt-scroll" ref={box}
         onPointerDown={(e) => { if ((e.target as Element).closest('[role="button"]') || e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop }; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => { const d = drag.current; if (!d) return; e.currentTarget.scrollLeft = d.l - (e.clientX - d.x); e.currentTarget.scrollTop = d.t - (e.clientY - d.y); }}
@@ -146,7 +164,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
                             {wrap(p.current.title, 18, 2).map((l, i) => <text key={i} y={i * 12 - 2} textAnchor={Math.cos(p.angle) >= 0 ? 'start' : 'end'}>{l}</text>)}
                           </g>
                         )}
-                        <g role="button" tabIndex={0} className="bt-title" onClick={() => setSel({ goalId: p.goal.id, stepId: (p.current ?? p.nodes[0])?.stepId })} onKeyDown={key(() => setSel({ goalId: p.goal.id, stepId: (p.current ?? p.nodes[0])?.stepId }))}>
+                        <g role="button" tabIndex={0} className="bt-title" onClick={() => pick(p.goal.id, (p.current ?? p.nodes[0]))} onKeyDown={key(() => pick(p.goal.id, (p.current ?? p.nodes[0])))}>
                           <title>{p.goal.title}</title>
                           {wrap(p.goal.title, 15, 2).map((l, i) => <text key={i} x={p.tip.x} y={p.tip.y + 3 + i * 13} textAnchor={p.tip.anchor}>{l}</text>)}
                         </g>
@@ -175,6 +193,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
           </g>
         </svg>
         {empty && <p className="muted bt-empty">Aún no tienes caminos. Pulsa «+ camino» en un ámbito para crear el primero.</p>}
+      </div>
       </div>
     </div>
   );
