@@ -7,15 +7,16 @@ import { areaPath } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { pathProgress } from '../lib/paths';
 import { excelsiorReview } from '../lib/excelsior';
-import { hm, weekData } from '../lib/weekdata';
+import { fmtValue, hm, metaLines, trendArrow, weekData } from '../lib/weekdata';
+import { suggestChange } from '../lib/report';
 
-interface Props { plan: Plan; areas: Area[]; practices: Practice[]; excelsior: unknown; onChange: (p: Plan) => void }
+interface Props { plan: Plan; areas: Area[]; practices: Practice[]; excelsior: unknown; nights?: unknown[]; onChange: (p: Plan) => void }
 const label = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
 const VERDICTS = [['si', 'Sí, me lo quedo'], ['medias', 'A medias'], ['no', 'No, lo cambio']] as const;
 type Form = { worked: string; failed: string; change: string; focus: string; prevVerdict?: Review['prevVerdict'] };
 const formOf = (r?: Review): Form => ({ worked: r?.worked ?? '', failed: r?.failed ?? '', change: r?.change ?? r?.adjust ?? '', focus: r?.focus ?? '', prevVerdict: r?.prevVerdict });
 
-export function ReviewView({ plan, areas, practices, excelsior, onChange }: Props) {
+export function ReviewView({ plan, areas, practices, excelsior, nights, onChange }: Props) {
   const today = dayKey(Date.now());
   const [week, setWeek] = useState(addDays(mondayOf(today), -7));
   const end = addDays(week, 6);
@@ -23,7 +24,9 @@ export function ReviewView({ plan, areas, practices, excelsior, onChange }: Prop
   const [notes, setNotes] = useState<Record<string, string>>(saved?.perGoal ?? {});
   const [form, setForm] = useState<Form>(formOf(saved));
   const exOld = !saved ? excelsiorReview(excelsior, week) : null;
-  const data = weekData(excelsior, week);
+  const data = weekData(excelsior, week, nights);
+  const metas = metaLines({ plan, areas, practices, excelsior, nights, week });
+  const suggestion = suggestChange(metas);
   const paths = plan.goals.filter((g) => g.path && g.status === 'activa');
   const prevWeek = addDays(week, -7);
   const prevChange = reviewOf(plan, prevWeek)?.change ?? reviewOf(plan, prevWeek)?.adjust ?? excelsiorReview(excelsior, prevWeek)?.change;
@@ -64,6 +67,23 @@ export function ReviewView({ plan, areas, practices, excelsior, onChange }: Prop
             {data.goals.length > 0 && <p><span className="muted">Medibles: </span>{data.goals.map((g) => `${g.name} ${g.current}${g.unit ? ` ${g.unit}` : ''} (meta ${g.target})`).join(' · ')}</p>}
           </div>
         ) : <p className="muted small">Entra con tu cuenta para ver aquí los hábitos, el Deep Work y lo medible de Excelsior.</p>}
+      </div>
+
+      <div className="card">
+        <p className="label">Metas: semana, base y objetivo</p>
+        {metas.length ? (
+          <div className="metas-scroll">
+            <table className="metas-table">
+              <thead><tr><th>Meta</th><th>Semana</th><th>Base</th><th>Objetivo</th><th>4 semanas</th></tr></thead>
+              <tbody>{metas.map((m) => (
+                <tr key={`${m.group}-${m.name}`}>
+                  <td>{m.name}</td><td>{fmtValue(m.week, m.unit)}</td><td>{fmtValue(m.base, m.unit)}</td><td>{fmtValue(m.target, m.unit)}</td>
+                  <td className="muted">{m.trend.every((t) => t === null) ? '—' : `${m.trend.map((t) => fmtValue(t, m.unit)).join(' → ')} ${trendArrow(m)}`}</td>
+                </tr>))}</tbody>
+            </table>
+          </div>
+        ) : <p className="muted small">Sin metas activas ni datos que medir esta semana.</p>}
+        {suggestion && <p className="small"><span className="muted">1 cambio sugerido: </span>{suggestion}</p>}
       </div>
 
       <div className="card grid-gap">

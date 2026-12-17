@@ -8,7 +8,7 @@ import { reportDue, reportFileName, reportOf, saveReport, weeklyReport } from '.
 import { savedVault, vaultReady, writeToVault } from '../lib/vault';
 import { download } from './download';
 
-interface AutoArgs { plan: Plan; areas: Area[]; notes: Note[]; practices: Practice[]; excelsior: unknown; ready: boolean; onPlan: (p: Plan) => void }
+interface AutoArgs { plan: Plan; areas: Area[]; notes: Note[]; practices: Practice[]; excelsior: unknown; nights?: unknown[]; ready: boolean; onPlan: (p: Plan) => void }
 
 export const lastWeek = () => addDays(mondayOf(dayKey(Date.now())), -7);
 
@@ -20,8 +20,8 @@ export function useReportAuto(a: AutoArgs) {
   const due = a.ready && reportDue(a.plan, week);
   useEffect(() => {
     if (!due) return;
-    const { plan, areas, notes, practices, excelsior, onPlan } = latest.current;
-    const md = weeklyReport({ plan, areas, notes, practices, excelsior, week });
+    const { plan, areas, notes, practices, excelsior, nights, onPlan } = latest.current;
+    const md = weeklyReport({ plan, areas, notes, practices, excelsior, nights, week });
     onPlan(saveReport(plan, week, md, Date.now()));
     savedVault().then(async (dir) => { if (dir && await vaultReady(dir)) await writeToVault(dir, reportFileName(week), md, false); });
   }, [due, week]);

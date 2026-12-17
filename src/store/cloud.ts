@@ -172,3 +172,12 @@ export async function readExcelsiorState(userId: string): Promise<unknown | null
   if (error) throw new Error(error.message);
   return data?.state ?? null;
 }
+
+/** Lee (solo lectura) las noches de Excelsior Health (esquema health) de la misma cuenta. Sin acceso, devuelve []. */
+export async function readExcelsiorNights(userId: string): Promise<unknown[]> {
+  try {
+    const { data, error } = await sb().schema('health').from('nights').select('data,deleted').eq('user_id', userId).order('fecha', { ascending: false }).limit(120);
+    if (error || !data) return [];
+    return (data as { data: unknown; deleted?: boolean }[]).filter((r) => !r.deleted).map((r) => r.data);
+  } catch { return []; }
+}

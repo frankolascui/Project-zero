@@ -21,6 +21,17 @@ describe('informe semanal', () => {
     expect(md).toContain('### Idea clave');
     expect(md).not.toContain('Privada');
   });
+  it('muestra semana / base / objetivo por meta y cierra con 1 cambio', () => {
+    const p2: Plan = { ...plan, goals: [{ id: 'g1', title: 'Bajar peso', areaId: null, why: '', deadline: '2027-06-01', metric: { unit: 'kg', start: 80, target: 75 }, status: 'activa', createdAt: 1 }],
+      measures: [{ id: 'm', goalId: 'g1', day: '2026-12-08', value: 78, note: '' }] };
+    const md = weeklyReport({ plan: p2, areas: [], notes: [], practices: [], excelsior: ex, week });
+    expect(md).toContain('| Meta | Esta semana | Base | Objetivo | Tendencia (4 semanas) |');
+    expect(md).toContain('| Bajar peso | 78 kg | 80 kg | 75 kg |');
+    expect(md).toContain('| Dormir | 1 veces | ');
+    expect(md).toContain('## 1 cambio para la semana');
+    expect(md).toContain('- Tu cambio: dormir antes');
+    expect(md).toContain('Lo que muestran los datos: «Dormir»');
+  });
   it('sin revisión ni Excelsior lo dice claro', () => {
     const md = weeklyReport({ plan: EMPTY_PLAN, areas: [], notes: [], practices: [], excelsior: null, week });
     expect(md).toContain('Sin revisión escrita todavía');

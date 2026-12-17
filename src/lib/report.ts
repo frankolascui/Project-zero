@@ -7,7 +7,7 @@ import { dayKey } from './ids';
 import { pathProgress } from './paths';
 import { plainText } from './notes';
 import { excelsiorReview } from './excelsior';
-import { hm, weekData } from './weekdata';
+import { fmtValue, hm, metaLines, metaProgress, trendArrow, weekData, type MetaLine } from './weekdata';
 
 export const REPORT_TAG = 'informe';
 const NOTE_CHARS = 1500;
@@ -17,9 +17,9 @@ const VERDICT = { si: 'sí, me lo quedo', medias: 'a medias', no: 'no, lo cambio
 
 const label = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
 
-interface Input { plan: Plan; areas: Area[]; notes: Note[]; practices: Practice[]; excelsior: unknown; week: string }
+interface Input { plan: Plan; areas: Area[]; notes: Note[]; practices: Practice[]; excelsior: unknown; nights?: unknown[]; week: string }
 
-export function weeklyReport({ plan, areas, notes, practices, excelsior, week }: Input): string {
+export function weeklyReport({ plan, areas, notes, practices, excelsior, nights, week }: Input): string {
   const end = addDays(week, 6);
   const L: string[] = [`# Informe semanal · ${label(week)} – ${label(end)}`, ''];
 
@@ -41,16 +41,34 @@ export function weeklyReport({ plan, areas, notes, practices, excelsior, week }:
   }
   L.push('');
 
+  // Metas: esta semana / base / objetivo / tendencia de 4 semanas
+  const metas = metaLines({ plan, areas, practices, excelsior, nights, week });
+  L.push('## Metas: semana, base y objetivo');
+  if (!metas.length) L.push('- Sin metas activas ni datos que medir.');
+  else {
+    L.push('| Meta | Esta semana | Base | Objetivo | Tendencia (4 semanas) |', '|---|---|---|---|---|',
+      ...metas.map((m) => `| ${m.name} | ${fmtValue(m.week, m.unit)} | ${fmtValue(m.base, m.unit)} | ${fmtValue(m.target, m.unit)} | ${trendText(m)} |`));
+    L.push('', 'Base = valor inicial de la meta, o la media de las 4 semanas anteriores. Tendencia: de la más antigua a la más reciente.');
+  }
+  L.push('');
+
   // Datos de Excelsior
-  const d = weekData(excelsior, week);
+  const d = weekData(excelsior, week, nights);
   L.push('## Datos de Excelsior');
   if (!d) L.push('- Sin datos de Excelsior (no había cuenta conectada).');
   else {
     L.push(`- Deep Work: ${hm(d.deepWork.minutes)} en ${d.deepWork.sessions} ${d.deepWork.sessions === 1 ? 'sesión' : 'sesiones'}${d.deepWork.focusPct !== null ? ` · foco medio ${d.deepWork.focusPct} %` : ''}`);
+    if (d.academy.sessions) L.push(`- Academy: ${d.academy.sessions} ${d.academy.sessions === 1 ? 'repaso' : 'repasos'}, ${d.academy.cards} tarjetas`);
+    if (d.sleep.nights) L.push(`- Sueño: ${d.sleep.nights} noches apuntadas${d.sleep.avgMin !== null ? ` · media ${hm(d.sleep.avgMin)}` : ''}${d.sleep.weightFrom !== null ? ` · peso ${d.sleep.weightFrom} → ${d.sleep.weightTo} kg` : ''}`);
     if (d.habits.length) {
       L.push('', '| Hábito | Hecho | Objetivo |', '|---|---|---|', ...d.habits.map((h) => `| ${h.name} | ${h.done} | ${h.target} |`), '');
     }
     if (d.goals.length) L.push(...d.goals.map((g) => `- ${g.name}: ${g.current}${g.unit ? ` ${g.unit}` : ''} (desde ${g.start}, meta ${g.target})`));
+    if (d.quests.closed.length) L.push('', `Misiones cerradas (${d.quests.closed.length}):`, ...d.quests.closed.map((t) => `- ${t}`));
+    if (d.quests.pending.length) L.push('', 'Misiones con fecha hasta el domingo y sin cerrar:', ...d.quests.pending.map((t) => `- ${t}`));
+    if (d.top3.length) L.push('', 'Las 3 de cada día:', ...d.top3.map((t) => `- ${label(t.day)}: ${t.items.map((i) => `${i.done ? '✓' : '✗'} ${i.title}`).join(' · ')}`));
+    if (d.close.length) L.push('', 'Cierre del día:', ...d.close.map((c) => `- ${label(c.day)}: ${[c.energy && `energía ${c.energy}/5`, c.mood && `ánimo ${c.mood}/5`, c.advanced && `avancé: «${c.advanced}»`, c.improve && `mejoraría: «${c.improve}»`].filter(Boolean).join(' · ')}`));
+    if (d.events.length) L.push('', 'Calendario:', ...d.events.map((e) => `- ${label(e.day)}${e.time ? ` ${e.time}` : ''} · ${e.kind} · ${e.title}`));
   }
   L.push('');
 
@@ -78,7 +96,27 @@ export function weeklyReport({ plan, areas, notes, practices, excelsior, week }:
     }
     L.push('');
   }
+  // Cierre: un solo cambio
+  L.push('## 1 cambio para la semana');
+  const mine = rev && 'change' in rev ? rev.change : undefined;
+  if (mine) L.push(`- Tu cambio: ${mine}`);
+  const sug = suggestChange(metas);
+  L.push(sug ? `- Lo que muestran los datos: ${sug}` : '- Sin datos suficientes para proponer un cambio.', '');
   return `${L.join('\n').trimEnd()}\n`;
+}
+
+function trendText(m: MetaLine): string {
+  if (m.trend.every((t) => t === null)) return 'sin historial';
+  return `${m.trend.map((t) => fmtValue(t, m.unit)).join(' → ')} ${trendArrow(m)}`.trim();
+}
+
+/** La meta con menos avance hacia su objetivo: ahí va el cambio. */
+export function suggestChange(metas: MetaLine[]): string | null {
+  const worst = metas.map((m) => ({ m, p: metaProgress(m) })).filter((x): x is { m: MetaLine; p: number } => x.p !== null && x.p < 1)
+    .sort((a, b) => a.p - b.p)[0];
+  if (!worst) return null;
+  const { m } = worst;
+  return `«${m.name}» va al ${Math.round(worst.p * 100)} % (${fmtValue(m.week, m.unit)} de ${fmtValue(m.target, m.unit)}). Prueba un solo cambio ahí: ${m.week === null || m.week === 0 ? 'empieza con la versión más pequeña' : 'añade una sesión más'} y revísalo el domingo.`;
 }
 
 export const reportFileName = (week: string) => `Informe semanal ${week}.md`;
