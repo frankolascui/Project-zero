@@ -679,3 +679,41 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .bt-mini-dot.actual { fill: var(--ink); opacity: 1; }
 .bt-mini-view { fill: rgba(45, 212, 191, 0.08); stroke: var(--accent); stroke-width: 10; }
 @media (max-width: 700px) { .bt-mini svg { width: 96px; } .bt-hud { max-width: 190px; } }
+
+/* Caminos: un árbol por ámbito, con panel de rango a la izquierda y «Rama de vida» a la derecha */
+.bt-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: thin; }
+.bt-tab { display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font-size: 14px; }
+.bt-tab:hover { color: var(--ink); border-color: var(--line-2); }
+.bt-tab.on { color: var(--ink); border-color: hsl(var(--h) var(--s) 62% / .8); background: hsl(var(--h) var(--s) 55% / .14); }
+.bt-ico path { fill: none; stroke: hsl(var(--h) var(--s) 68%); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.bt-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr) 310px; gap: 12px; align-items: start; }
+.bt-main { min-width: 0; display: grid; gap: 8px; }
+.bt-main .bt-scroll { max-height: calc(100vh - 210px); min-height: 560px; }
+.bt-side { display: grid; gap: 12px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: var(--card); background: var(--panel); max-height: calc(100vh - 150px); overflow-y: auto; }
+.bt-rank { display: grid; gap: 4px; }
+.bt-rank-name { font-size: 20px; }
+.bt-side-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.bt-area-list, .bt-line-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.bt-area-row, .bt-line { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--ink-2); font-size: 14px; }
+.bt-line { grid-template-columns: 1fr auto; }
+.bt-area-row:hover, .bt-line:hover { background: var(--panel-2, rgba(255, 255, 255, .04)); color: var(--ink); }
+.bt-area-row.on { color: var(--ink); border-color: hsl(var(--h) var(--s) 62% / .6); background: hsl(var(--h) var(--s) 55% / .12); }
+.bt-row-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bt-row-bar i { display: block; height: 100%; background: hsl(var(--h, 0) var(--s, 0%) 62%); }
+.bt-line { --h: 0; }
+.bt-side-head { display: flex; align-items: center; gap: 12px; }
+.bt-big-ico { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid hsl(var(--h) var(--s) 62%); flex: none; }
+.bt-side-name { display: block; font-size: 20px; color: hsl(var(--h) var(--s) 72%); }
+.bt-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bt-stats > div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); text-align: center; }
+.bt-stats b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.bt-sel, .bt-next-card { display: grid; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.bt-sel { border-color: hsl(var(--h) var(--s) 62% / .6); }
+.bt-next-list { display: grid; gap: 8px; }
+.bt-add-path { justify-self: start; }
+@media (max-width: 1150px) {
+  .bt-layout { grid-template-columns: 1fr; }
+  .bt-left { display: none; }
+  .bt-side { max-height: none; }
+  .bt-main .bt-scroll { min-height: 420px; max-height: 70vh; }
+}

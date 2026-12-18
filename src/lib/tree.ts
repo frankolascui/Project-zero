@@ -31,18 +31,22 @@ export interface TreeLayout { width: number; height: number; cx: number; cy: num
 
 const anchorOf = (angle: number): 'start' | 'middle' | 'end' => { const c = Math.cos(angle); return c > 0.35 ? 'start' : c < -0.35 ? 'end' : 'middle'; };
 
-export function layoutTree(areas: Area[], plan: Plan): TreeLayout {
+/** Con `only` (clave del ámbito) dibuja solo ese ámbito, como un abanico hacia arriba; sin él, todos en círculo. */
+export function layoutTree(areas: Area[], plan: Plan, only?: string): TreeLayout {
   const goals = plan.goals.filter((g) => g.path && g.status !== 'descartada');
-  const branches = treeBranches(areas, goals);
+  const every = treeBranches(areas, goals);
+  const picked = only ? every.filter((b) => (b.area?.id ?? 'none') === only) : [];
+  const branches = picked.length ? picked : every;
+  const single = picked.length > 0;
   const n = Math.max(branches.length, 1);
-  const sector = (2 * Math.PI) / n;
+  const sector = single ? Math.PI * 0.9 : (2 * Math.PI) / n;
   const most = Math.max(1, ...branches.map((b) => b.items.length));
   const hubRadius = Math.max(150, (most * MIN_GAP) / (sector * 0.9) - FIRST_GAP);
   const pt = (angle: number, r: number, wobble = 0) => ({ x: Math.cos(angle) * r - Math.sin(angle) * wobble, y: Math.sin(angle) * r + Math.cos(angle) * wobble });
   let outer = hubRadius + 120;
 
   const zones: TreeZone[] = branches.map(({ area, items }, k) => {
-    const angle = -Math.PI / 2 + (k + 0.5) * sector;
+    const angle = single ? -Math.PI / 2 : -Math.PI / 2 + (k + 0.5) * sector;
     const m = items.length;
     const spread = Math.min((sector * 0.8) / Math.max(m, 1), 0.34);
     let extent = hubRadius + 90;
@@ -61,11 +65,12 @@ export function layoutTree(areas: Area[], plan: Plan): TreeLayout {
       return { goal, angle: a, nodes, current: nodes.find((x) => x.state === 'actual') ?? null, tip: { ...tip, anchor: anchorOf(a) } };
     });
     outer = Math.max(outer, extent + 90);
-    return { key: area?.id ?? 'none', area, hue: areaHue(areas, area?.id ?? null), angle, sector, hub: pt(angle, hubRadius), extent, label: { ...pt(angle, extent + 62), anchor: anchorOf(angle) }, paths };
+    return { key: area?.id ?? 'none', area, hue: areaHue(areas, area?.id ?? null), angle, sector: single ? Math.min(sector, m * spread + 0.5) : sector, hub: pt(angle, hubRadius), extent, label: { ...pt(angle, extent + 62), anchor: anchorOf(angle) }, paths };
   });
 
   // Los nombres de los ámbitos laterales son anchos: más margen a los lados que arriba y abajo.
   const mx = outer + 200, my = outer + 90;
+  if (single) return { width: mx * 2, height: my + 150, cx: mx, cy: my, outer, hubRadius, zones };
   return { width: mx * 2, height: my * 2, cx: mx, cy: my, outer, hubRadius, zones };
 }
 
