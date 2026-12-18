@@ -59,7 +59,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const hero = mine.find((p) => p.goal.id === activeList[0]?.goal.id);
   const heroNode = hero ? hero.current ?? hero.nodes[0] : undefined;
   const focus = { x: layout.cx + (heroNode?.x ?? 0), y: layout.cy + (heroNode?.y ?? 0) };
-  const START_ZOOM = 1.2;
+  const START_ZOOM = 1.9;
   const camera = useRef<{ x: number; y: number; smooth: boolean } | null>(null);
   const aim = (x: number, y: number, z: number, smooth: boolean) => { camera.current = { x, y, smooth }; setZoom(z); setTick((t) => t + 1); };
   useLayoutEffect(() => { aim(focus.x, focus.y, START_ZOOM, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,7 +78,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
     return () => el.removeEventListener('wheel', wheel);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
-  const clamp = (z: number) => Math.min(1.5, Math.max(0.25, Math.round(z * 100) / 100));
+  const clamp = (z: number) => Math.min(3, Math.max(0.25, Math.round(z * 100) / 100));
 
   const jump = (e: React.PointerEvent<SVGSVGElement>, smooth: boolean) => {
     const r = e.currentTarget.getBoundingClientRect();
