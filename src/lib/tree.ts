@@ -18,7 +18,7 @@ export function areaHue(areas: Area[], areaId: string | null): number | null {
 }
 
 /** Árbol radial: la raíz en el centro, un ámbito por sector del círculo y cada camino como una rama hacia fuera. */
-export const NODE_R = 11, FINAL_R = 15, HUB_R = 24, STEP = 38, FIRST_GAP = 46, MIN_GAP = 46;
+export const NODE_R = 17, FINAL_R = 21, HUB_R = 26, STEP = 48, FIRST_GAP = 54, MIN_GAP = 56;
 
 export interface TreeNode { stepId: string; title: string; index: number; x: number; y: number; r: number; state: StepState; final: boolean }
 export interface TreePath { goal: Goal; angle: number; nodes: TreeNode[]; current: TreeNode | null; tip: { x: number; y: number; anchor: 'start' | 'middle' | 'end' } }
