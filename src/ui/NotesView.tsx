@@ -14,6 +14,8 @@ interface Props {
   selected: Note | null;
   onSelect: (n: Note) => void;
   onNew: (folder?: string) => void;
+  /** Móvil: vuelve de la nota abierta a la lista. */
+  onBack?: () => void;
   onQuickIdea?: (text: string) => void;
   onChange: (n: Note) => void;
   /** Cambia varias notas a la vez (renombrar o mover una carpeta). */
@@ -45,7 +47,7 @@ export function NotesView(p: Props) {
   };
 
   return (
-    <section className="split">
+    <section className={`split${p.selected ? ' has-sel' : ''}`}>
       <aside className="list">
         <div className="list-head">
           <h1>{p.title}</h1>
@@ -92,7 +94,7 @@ export function NotesView(p: Props) {
       </aside>
       <div className="pane">
         {p.selected
-          ? <>{p.aboveEditor?.(p.selected)}<Editor key={p.selected.id} note={p.selected} areas={p.areas} onChange={p.onChange} onDelete={p.onDelete} /></>
+          ? <>{p.onBack && <button type="button" className="ghost back-list" onClick={p.onBack}>← Volver</button>}{p.aboveEditor?.(p.selected)}<Editor key={p.selected.id} note={p.selected} areas={p.areas} onChange={p.onChange} onDelete={p.onDelete} /></>
           : <div className="empty"><p className="muted">Elige una nota o crea una nueva.</p></div>}
       </div>
     </section>

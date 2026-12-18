@@ -27,7 +27,11 @@ export function useReportAuto(a: AutoArgs) {
   }, [due, week]);
 }
 
-export function ReportCard({ plan, full = false }: { plan: Plan; full?: boolean }) {
+/** «7 dic» a partir de «2026-12-07» (solo para mostrar; los datos guardados no cambian). */
+export const shortDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }).replace(/\./g, '');
+
+/** Con `onReview` es la tarjeta «Semana» de Hoy (informe + revisión); sin él, el informe a secas (Ajustes). */
+export function ReportCard({ plan, full = false, onReview, reviewDue = false }: { plan: Plan; full?: boolean; onReview?: () => void; reviewDue?: boolean }) {
   const week = lastWeek();
   const rep = reportOf(plan, week);
   const [dirName, setDirName] = useState<string | null>(null);
@@ -40,22 +44,24 @@ export function ReportCard({ plan, full = false }: { plan: Plan; full?: boolean 
     setMsg((await writeToVault(dir, name, md, true)) ? `Guardado en «${dir.name}/Informes SSS».` : 'No se pudo escribir en la carpeta. Vuelve a elegirla.');
   };
 
-  if (!rep && !full) return null;
+  if (!rep && !full && !onReview) return null;
   const list = [...(plan.reports ?? [])].reverse();
   return (
-    <div className="card report-card">
-      <p className="label">Informe semanal</p>
+    <div className={`card report-card${onReview && reviewDue ? ' review-card due' : ''}`}>
+      <p className="label">{onReview ? 'Semana' : 'Informe semanal'}</p>
+      {onReview && <p className="muted small">{reviewDue ? 'Toca revisar la semana pasada: qué funcionó y qué cambias.' : 'Haz la revisión de la semana con tus datos de Excelsior.'}</p>}
       {rep
-        ? <p className="muted small">Listo el informe de la semana del {rep.week}: revisión, hábitos, Deep Work y medibles. Las notas solo entran con la etiqueta #informe.</p>
+        ? <p className="muted small">Listo el informe de la semana del {shortDate(rep.week)}: revisión, hábitos, Deep Work y medibles. Las notas solo entran con la etiqueta #informe.</p>
         : <p className="muted small">Aún no hay informe de la semana pasada. Se crea solo al abrir SSS.</p>}
       <div className="row">
-        {rep && <button type="button" className="primary" onClick={() => download(reportFileName(rep.week), rep.md, 'text/markdown')}>Descargar .md</button>}
+        {onReview && <button type="button" className={reviewDue ? 'primary' : 'secondary'} onClick={onReview}>Abrir revisión</button>}
+        {rep && <button type="button" className={onReview ? 'secondary' : 'primary'} onClick={() => download(reportFileName(rep.week), rep.md, 'text/markdown')}>Descargar .md</button>}
         {rep && dirName && <button type="button" className="secondary" onClick={() => toVault(reportFileName(rep.week), rep.md)}>Guardar en la carpeta</button>}
       </div>
       {full && dirName && <p className="muted small">Se guarda solo en «{dirName}/Informes SSS» al abrir Project Zero. La carpeta se elige en «Carpeta de notas».</p>}
       {msg && <p className="small">{msg}</p>}
       {full && list.length > 1 && (
-        <ul className="small">{list.slice(1).map((r) => <li key={r.week}>Semana del {r.week} · <button type="button" className="link" onClick={() => download(reportFileName(r.week), r.md, 'text/markdown')}>Descargar</button></li>)}</ul>
+        <ul className="small">{list.slice(1).map((r) => <li key={r.week}>Semana del {shortDate(r.week)} · <button type="button" className="link" onClick={() => download(reportFileName(r.week), r.md, 'text/markdown')}>Descargar</button></li>)}</ul>
       )}
     </div>
   );

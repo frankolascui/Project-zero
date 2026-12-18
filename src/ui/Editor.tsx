@@ -26,6 +26,7 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
   latest.current = note;
   const emit = useRef(onChange);
   emit.current = onChange;
+  const [metaOpen, setMetaOpen] = useState(() => typeof matchMedia !== 'function' || !matchMedia('(max-width: 700px)').matches);
   const [tagText, setTagText] = useState(note.tags.join(', '));
   useEffect(() => setTagText(note.tags.join(', ')), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -180,6 +181,8 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
           )}
         </div>
       )}
+      <details className="doc-fold" open={metaOpen} onToggle={(e) => setMetaOpen(e.currentTarget.open)}>
+      <summary>Ámbitos y etiquetas</summary>
       <footer className="doc-foot">
         <label className="field">
           <span>Etiquetas</span>
@@ -196,6 +199,7 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
           </div>
         </div>
       </footer>
+      </details>
     </article>
   );
 }

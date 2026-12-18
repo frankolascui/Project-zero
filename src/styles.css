@@ -549,7 +549,7 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .bt-zoom { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .bt-scroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--card); background: var(--bg); position: relative; }
 .bt-svg { display: block; margin: 0 auto; }
-.bt-empty { position: absolute; left: 0; right: 0; top: 46%; text-align: center; margin: 0; }
+.bt-empty { text-align: center; margin: 0; padding: 8px 12px; }
 .bt-zone { --h: 0; --s: 60%; }
 .bt-wedge { fill: hsl(var(--h) var(--s) 55% / .055); stroke: hsl(var(--h) var(--s) 60% / .16); stroke-width: 1; }
 .bt-hub { cursor: pointer; outline: none; }
@@ -598,3 +598,27 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .metas-table td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .metas-table tr:last-child td { border-bottom: 0; }
 @media (max-width: 600px) { .metas-table { min-width: 520px; } }
+
+/* Tanda D: Hoy con la práctica primero, móvil y estados vacíos */
+.dash { gap: 16px; padding-top: 24px; }
+.dash-top { gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.clock { font-size: 28px; font-weight: 400; letter-spacing: -0.01em; }
+.clock small { font-size: 12px; }
+.greet { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.hero { min-height: 0; padding: 18px 24px; border-radius: 20px; gap: 4px; }
+.hero-text { font-size: clamp(20px, 3.2vw, 34px); }
+.counter b { font-size: 44px; }
+.back-list { display: none; margin: 12px 0 0 16px; }
+.doc-fold > summary { display: none; cursor: pointer; color: var(--ink-2); font-size: 13px; padding: 8px 0; }
+@media (max-width: 700px) {
+  .dash { padding: 12px 16px 100px; gap: 12px; }
+  .counter b { font-size: 36px; }
+  .counter { margin: 0 0 4px; }
+  .split:not(.has-sel) .pane { display: none; }
+  .split.has-sel .list { display: none; }
+  .split.has-sel .back-list { display: inline-flex; }
+  .list { max-height: none; }
+  .pane { border-left: 0; }
+  .doc-fold > summary { display: block; }
+  .doc-meta { flex-wrap: wrap; gap: 6px 12px; }
+}
