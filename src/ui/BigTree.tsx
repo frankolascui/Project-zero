@@ -4,12 +4,16 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Area, Plan } from '../types';
 import { HUB_R, layoutTree, activePaths, type TreeNode } from '../lib/tree';
 import { iconPath } from './Icon';
+import { levelOf, pathsXp } from '../lib/level';
 import { dayKey } from '../lib/ids';
+import { isPlanned } from '../lib/practice';
+import { areaPath } from '../lib/areas';
 import type { Practice } from '../types';
 
 interface Props {
   areas: Area[]; plan: Plan; practices: Practice[];
   onOpen: (goalId: string, stepId: string | null) => void;
+  onPractice: (stepId: string, day: string) => void;
   onAddPath: (areaId: string | null) => void;
   onOpenArea: (areaId: string) => void;
 }
@@ -37,46 +41,128 @@ const wedge = (a1: number, a2: number, r1: number, r2: number) => {
 };
 const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
 
-export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea }: Props) {
+export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath, onOpenArea }: Props) {
+  const [sel, setSel] = useState<{ goalId: string; stepId: string } | null>(null);
   const layout = layoutTree(areas, plan);
   const today = dayKey(Date.now());
-  const active = new Set(activePaths(plan, practices, today).map((a) => a.goal.id));
+  const activeList = activePaths(plan, practices, today);
+  const active = new Set(activeList.map((a) => a.goal.id));
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
-  const fit = (min: number, tall = false) => Math.min(1, Math.max(min, Math.min((box.current?.clientWidth ?? layout.width) / layout.width, tall ? (window.innerHeight - 120) / layout.height : Infinity)));
-  useLayoutEffect(() => { setZoom(fit(0.7)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Al abrir (y al ajustar) el centro del árbol queda a la vista.
+  const [tick, setTick] = useState(0);
+  const [view, setView] = useState({ l: 0, t: 0, w: 0, h: 0 });
+  const readView = () => { const el = box.current; if (el) setView({ l: el.scrollLeft, t: el.scrollTop, w: el.clientWidth, h: el.clientHeight }); };
+  useEffect(readView, [zoom, tick]);
+  const fit = (min: number, tall = false) => Math.min(1, Math.max(min, Math.min((box.current?.clientWidth ?? layout.width) / layout.width, tall ? (box.current?.clientHeight ?? window.innerHeight) / layout.height : Infinity)));
+  // Cámara de juego: el mapa abre con zoom, centrado en lo que haces ahora (o en la raíz si no hay nada en curso).
+  const mine = layout.zones.flatMap((z) => z.paths);
+  const hero = mine.find((p) => p.goal.id === activeList[0]?.goal.id);
+  const heroNode = hero ? hero.current ?? hero.nodes[0] : undefined;
+  const focus = { x: layout.cx + (heroNode?.x ?? 0), y: layout.cy + (heroNode?.y ?? 0) };
+  const START_ZOOM = 1.2;
+  const camera = useRef<{ x: number; y: number; smooth: boolean } | null>(null);
+  const aim = (x: number, y: number, z: number, smooth: boolean) => { camera.current = { x, y, smooth }; setZoom(z); setTick((t) => t + 1); };
+  useLayoutEffect(() => { aim(focus.x, focus.y, START_ZOOM, false); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const el = box.current, c = camera.current;
+    if (!el || !c) return;
+    camera.current = null;
+    el.scrollTo({ left: c.x * zoom - el.clientWidth / 2, top: c.y * zoom - el.clientHeight / 2, behavior: c.smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  }, [zoom, tick]);
+  // Arrastrar para moverte y Ctrl + rueda para acercar, como en un mapa.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, [zoom]);
+    const wheel = (e: WheelEvent) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom((z) => clamp(z - e.deltaY * 0.002)); } };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const drag = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
   const clamp = (z: number) => Math.min(1.5, Math.max(0.25, Math.round(z * 100) / 100));
 
-  const node = (n: TreeNode, goalId: string, pathTitle: string) => (
-    <g key={n.stepId} className={`bt-node ${n.state}${n.final ? ' final' : ''}`} transform={`translate(${n.x} ${n.y})`} role="button" tabIndex={0}
-      aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => onOpen(goalId, n.stepId)} onKeyDown={key(() => onOpen(goalId, n.stepId))}>
-      <title>{`${n.index + 1}. ${n.title}`}</title>
-      <polygon points={hex(n.r + 7)} className="bt-hit" />
-      <polygon points={hex(n.r)} className="bt-hex" />
-      {n.final ? <path d={star} className="bt-star" transform="scale(.72)" />
-        : n.state === 'hecho' ? <path d="M-4.5 .4 L-1.3 3.6 L4.8 -3.4" className="bt-check" />
-        : <text className="bt-num" y="3.6" textAnchor="middle">{n.index + 1}</text>}
-    </g>
-  );
+  const jump = (e: React.PointerEvent<SVGSVGElement>, smooth: boolean) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    aim(((e.clientX - r.left) / r.width) * layout.width, ((e.clientY - r.top) / r.height) * layout.height, zoom, smooth);
+  };
+  const pick = (goalId: string, n: TreeNode) => { setSel({ goalId, stepId: n.stepId }); aim(layout.cx + n.x, layout.cy + n.y, Math.max(zoom, 1), true); };
+  const node = (n: TreeNode, goalId: string, pathTitle: string, icon: string) => {
+    const w = n.final ? 38 : 30, h = n.final ? 44 : 36;
+    return (
+      <g key={n.stepId} className={`bt-node ${n.state}${n.final ? ' final' : ''}${sel?.stepId === n.stepId ? ' sel' : ''}`} transform={`translate(${n.x} ${n.y})`} role="button" tabIndex={0}
+        aria-label={`${pathTitle}, paso ${n.index + 1}: ${n.title} (${n.state})`} onClick={() => pick(goalId, n)} onKeyDown={key(() => pick(goalId, n))}>
+        <title>{n.state === 'bloqueado' ? `${n.index + 1}. Bloqueado` : `${n.index + 1}. ${n.title}`}</title>
+        <rect x={-w / 2 - 6} y={-h / 2 - 6} width={w + 12} height={h + 12} className="bt-hit" />
+        {n.state === 'actual' && <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="7" className="bt-ring" />}
+        <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="7" className="bt-hex" />
+        {n.final ? <path d={star} className="bt-star" transform="scale(.8)" />
+          : n.state === 'hecho' ? <path d="M-6 .6 L-1.8 4.8 L6.4 -4.6" className="bt-check" />
+          : n.state === 'bloqueado' ? <text className="bt-unk" y="3.6" textAnchor="middle">???</text>
+          : <g className="bt-card-icon" transform="translate(-8.4 -8.4) scale(.7)"><path d={icon} /></g>}
+      </g>
+    );
+  };
 
+  const selGoal = sel ? plan.goals.find((g) => g.id === sel.goalId) : undefined;
+  const selStep = sel ? plan.steps.find((x) => x.id === sel.stepId) : undefined;
+  const selNode = sel ? layout.zones.flatMap((z) => z.paths).find((p) => p.goal.id === sel.goalId)?.nodes.find((n) => n.stepId === sel.stepId) : undefined;
+  const planned = selStep ? isPlanned(practices, selStep.id, today) : false;
+  const stateText = selNode?.state === 'hecho' ? 'Superado' : selNode?.state === 'actual' ? 'Ahora' : 'Bloqueado';
+
+  const allSteps = mine.flatMap((p) => p.nodes);
+  const totalSteps = allSteps.length, doneSteps = allSteps.filter((n) => n.state === 'hecho').length;
+  const lv = levelOf(pathsXp(plan));
+  const nextPath = hero ?? mine.find((p) => p.current);
+  const nextN = nextPath?.current ?? undefined;
+  const nextStep = nextN ? plan.steps.find((x) => x.id === nextN.stepId) : undefined;
+  const nextPlanned = nextStep ? isPlanned(practices, nextStep.id, today) : false;
   const empty = layout.zones.every((z) => !z.paths.length);
 
   return (
     <div className="bt">
-      <div className="bt-tools">
-        <button type="button" className="ghost small" aria-label="Alejar" onClick={() => setZoom((z) => clamp(z - 0.15))}>−</button>
-        <span className="muted small bt-zoom">{Math.round(zoom * 100)} %</span>
-        <button type="button" className="ghost small" aria-label="Acercar" onClick={() => setZoom((z) => clamp(z + 0.15))}>+</button>
-        <button type="button" className="ghost small" onClick={() => setZoom(fit(0.25, true))}>Ajustar</button>
+      <div className="bt-detail" aria-live="polite">
+        {selGoal && selStep && selNode ? (
+          <>
+            <div className="bt-detail-text">
+              <span className="label">{selGoal.areaId ? areaPath(areas, selGoal.areaId) : 'Sin ámbito'} · {selGoal.title}</span>
+              <strong>{selNode.index + 1}. {selStep.title}</strong>
+              <span className="muted small">{`Paso ${selNode.index + 1} de ${plan.steps.filter((x) => x.goalId === selGoal.id).length} · ${stateText}`}{selStep.check ? ` · Lo superas cuando: ${selStep.check}` : ''}</span>
+            </div>
+            <div className="row bt-detail-actions">
+              {selNode.state === 'actual' && <button type="button" className={`small ${planned ? 'ghost' : 'secondary'}`} onClick={() => onPractice(selStep.id, today)}>{planned ? 'En Hoy ✓' : 'Practicar hoy'}</button>}
+              <button type="button" className="small primary" onClick={() => onOpen(selGoal.id, selStep.id)}>Abrir paso →</button>
+              <button type="button" className="icon" aria-label="Cerrar" onClick={() => setSel(null)}>×</button>
+            </div>
+          </>
+        ) : nextPath && nextN && nextStep ? (
+          <>
+            <div className="bt-detail-text">
+              <span className="label bt-next-label">Tu siguiente paso · {nextPath.goal.title}</span>
+              <strong>{nextStep.title}</strong>
+              <span className="muted small">{nextStep.detail ? nextStep.detail.slice(0, 110) + (nextStep.detail.length > 110 ? '…' : '') : 'Pulsa un nodo para ver su paso. Arrastra para moverte y Ctrl + rueda para acercar.'}</span>
+            </div>
+            <div className="row bt-detail-actions">
+              <button type="button" className={`small ${nextPlanned ? 'ghost' : 'secondary'}`} onClick={() => onPractice(nextStep.id, today)}>{nextPlanned ? 'En Hoy ✓' : 'Practicar hoy'}</button>
+              <button type="button" className="small primary" onClick={() => pick(nextPath.goal.id, nextN)}>Ir al paso</button>
+            </div>
+          </>
+        ) : <p className="muted small">Pulsa un nodo para ver su paso. Arrastra para moverte y Ctrl + rueda para acercar.</p>}
       </div>
       {empty && <p className="muted bt-empty">Aún no tienes caminos. Pulsa «+ camino» en un ámbito para crear el primero.</p>}
-      <div className="bt-scroll" ref={box}>
+      <div className="bt-tools">
+        <span className="bt-legend muted small" aria-hidden="true"><i className="lg hecho" />Superado <i className="lg actual" />Ahora <i className="lg bloqueado" />Bloqueado</span>
+        <span className="spacer" />
+        <button type="button" className="ghost small" aria-label="Alejar" onClick={() => { const z = clamp(zoom - 0.15); const el = box.current; aim(el ? (el.scrollLeft + el.clientWidth / 2) / zoom : focus.x, el ? (el.scrollTop + el.clientHeight / 2) / zoom : focus.y, z, false); }}>−</button>
+        <span className="muted small bt-zoom">{Math.round(zoom * 100)} %</span>
+        <button type="button" className="ghost small" aria-label="Acercar" onClick={() => { const z = clamp(zoom + 0.15); const el = box.current; aim(el ? (el.scrollLeft + el.clientWidth / 2) / zoom : focus.x, el ? (el.scrollTop + el.clientHeight / 2) / zoom : focus.y, z, false); }}>+</button>
+        <button type="button" className="ghost small" onClick={() => aim(focus.x, focus.y, START_ZOOM, true)}>Centrar</button>
+        <button type="button" className="ghost small" onClick={() => aim(layout.cx, layout.cy, fit(0.25, true), true)}>Ver todo</button>
+      </div>
+      <div className="bt-frame">
+      <div className="bt-hud" aria-label="Nivel de Caminos"><span className="bt-lv">NIV <b>{lv.level}</b></span><span className="bt-hud-xp">{lv.into} / {lv.need} XP</span><span className="bt-hud-bar"><i style={{ width: `${Math.round(lv.pct * 100)}%` }} /></span><span className="muted small bt-hud-sub">Superados {doneSteps} / {totalSteps}</span></div>
+      <div className="bt-scroll" ref={box} onScroll={readView}
+        onPointerDown={(e) => { if ((e.target as Element).closest('[role="button"]') || e.button !== 0) return; drag.current = { x: e.clientX, y: e.clientY, l: e.currentTarget.scrollLeft, t: e.currentTarget.scrollTop }; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => { const d = drag.current; if (!d) return; e.currentTarget.scrollLeft = d.l - (e.clientX - d.x); e.currentTarget.scrollTop = d.t - (e.clientY - d.y); }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
         <svg className="bt-svg" width={layout.width * zoom} height={layout.height * zoom} viewBox={`0 0 ${layout.width} ${layout.height}`} role="group" aria-label="Árbol de caminos">
           <g transform={`translate(${layout.cx} ${layout.cy})`}>
             {layout.zones.map((z) => (
@@ -94,19 +180,19 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
                     const on = active.has(p.goal.id);
                     const pts = [z.hub, ...p.nodes];
                     return (
-                      <g key={p.goal.id} className={`bt-path${on ? ' on' : ''}${p.current ? '' : ' complete'}`}>
+                      <g key={p.goal.id} className={`bt-path${on ? ' on' : ''}${p.current ? '' : ' complete'}${sel?.goalId === p.goal.id ? ' picked' : ''}`}>
                         {p.nodes.map((n, i) => {
                           const from = pts[i], dx = n.x - from.x, dy = n.y - from.y, len = Math.hypot(dx, dy) || 1;
                           const r0 = i === 0 ? HUB_R : p.nodes[i - 1].r, r1 = n.r;
                           return <line key={n.stepId} x1={from.x + (dx / len) * r0} y1={from.y + (dy / len) * r0} x2={n.x - (dx / len) * r1} y2={n.y - (dy / len) * r1} className={`bt-edge ${n.state === 'bloqueado' ? 'todo' : 'walked'}`} />;
                         })}
-                        {p.nodes.map((n) => node(n, p.goal.id, p.goal.title))}
+                        {p.nodes.map((n) => node(n, p.goal.id, p.goal.title, icon))}
                         {p.current && on && (
                           <g className="bt-now" transform={`translate(${p.current.x + (Math.cos(p.angle) >= 0 ? 1 : -1) * 20} ${p.current.y})`}>
                             {wrap(p.current.title, 18, 2).map((l, i) => <text key={i} y={i * 12 - 2} textAnchor={Math.cos(p.angle) >= 0 ? 'start' : 'end'}>{l}</text>)}
                           </g>
                         )}
-                        <g role="button" tabIndex={0} className="bt-title" onClick={() => onOpen(p.goal.id, p.current?.stepId ?? null)} onKeyDown={key(() => onOpen(p.goal.id, p.current?.stepId ?? null))}>
+                        <g role="button" tabIndex={0} className="bt-title" onClick={() => pick(p.goal.id, (p.current ?? p.nodes[0]))} onKeyDown={key(() => pick(p.goal.id, (p.current ?? p.nodes[0])))}>
                           <title>{p.goal.title}</title>
                           {wrap(p.goal.title, 15, 2).map((l, i) => <text key={i} x={p.tip.x} y={p.tip.y + 3 + i * 13} textAnchor={p.tip.anchor}>{l}</text>)}
                         </g>
@@ -134,6 +220,17 @@ export function BigTree({ areas, plan, practices, onOpen, onAddPath, onOpenArea 
             })}
           </g>
         </svg>
+      </div>
+      <div className="bt-mini" aria-hidden="true">
+        <svg viewBox={`0 0 ${layout.width} ${layout.height}`}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); jump(e, true); }} onPointerMove={(e) => { if (e.buttons === 1) jump(e, false); }}>
+          <g transform={`translate(${layout.cx} ${layout.cy})`}>
+            {layout.zones.map((z) => <path key={z.key} d={wedge(z.angle - z.sector / 2, z.angle + z.sector / 2, 34, layout.outer)} className="bt-mini-wedge" style={{ '--h': z.hue ?? 0, '--s': z.hue === null ? '0%' : '60%' } as React.CSSProperties} />)}
+            {layout.zones.flatMap((z) => z.paths.flatMap((p) => p.nodes.map((n) => <circle key={n.stepId} cx={n.x} cy={n.y} r="17" className={`bt-mini-dot ${n.state}`} style={{ '--h': z.hue ?? 0, '--s': z.hue === null ? '0%' : '60%' } as React.CSSProperties} />)))}
+          </g>
+          <rect x={view.l / zoom} y={view.t / zoom} width={view.w / zoom} height={view.h / zoom} className="bt-mini-view" />
+        </svg>
+      </div>
       </div>
     </div>
   );

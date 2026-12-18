@@ -44,7 +44,7 @@ export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath
             <NowStrip areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} />
             <div className="row"><button type="button" className="primary" onClick={() => setCreating(null)}>+ Nuevo camino</button>
               <span className="muted small">{paths.length} {paths.length === 1 ? 'camino' : 'caminos'} · {todayCount} en Hoy</span></div>
-            <BigTree areas={areas} plan={plan} practices={practices} onOpen={openPath} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} />
+            <BigTree areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} />
           </>}
     </div>
   );
