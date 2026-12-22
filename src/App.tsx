@@ -1,5 +1,6 @@
 // SSS: segundo cerebro. Diario, notas, ideas y skill tree; datos en Supabase (cuenta de Excelsior) o en este navegador.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { onLayer, useBackClose } from './lib/back';
 import type { Data, Note, Plan, Practice } from './types';
 import type { Store } from './store/types';
 import { localStore } from './store/local';
@@ -59,6 +60,7 @@ export function App() {
   const makeBase = useRef<MakeBase>(() => localStore());
   const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_FLAG) === '1');
   const [sheet, setSheet] = useState(false);
+  useBackClose(sheet, () => setSheet(false));
   const toggleFold = useCallback(() => setFolded((f) => { localStorage.setItem(FOLD_FLAG, f ? '0' : '1'); return !f; }), []);
   const [store, setStore] = useState<Store | null>(null);
   const [email, setEmail] = useState<string | null>(null);
@@ -379,11 +381,27 @@ export function App() {
 
   useEffect(() => { if (boot === 'ready' && view === 'hoy' && !selectedId) go('hoy'); });
 
+  // «Atrás» vuelve a la sección anterior: cada sección es una entrada del historial.
+  // En un efecto de diseño, para que vaya antes que las ventanas que abra la propia sección.
+  useLayoutEffect(() => {
+    if (boot !== 'ready' || history.state?.view === view) return;
+    const first = history.state?.view === undefined && !onLayer();
+    history[first || onLayer() ? 'replaceState' : 'pushState']({ view }, '');
+  }, [view, boot]);
+
   // Atajos como en Excelsior: Ctrl+B pliega la barra; Ctrl+↑/↓ cambia de sección.
   const goRef = useRef(go);
   goRef.current = go;
   const viewRef = useRef(view);
   viewRef.current = view;
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const v = e.state?.view as View | undefined;
+      if (v && v !== viewRef.current) goRef.current(v);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;

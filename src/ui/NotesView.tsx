@@ -1,5 +1,6 @@
 // Lista + documento: a la izquierda buscas y eliges, a la derecha escribes.
 import { useMemo, useState, type ReactNode } from 'react';
+import { useBackClose } from '../lib/back';
 import type { Area, Note, NoteKind } from '../types';
 import { BELIEF_TAG, KIND_LABEL, cleanFolder, excerpt, folderTree, inFolder, renameFolder, searchNotes, sortNotes } from '../lib/notes';
 import { areaPath } from '../lib/areas';
@@ -33,6 +34,7 @@ export type NoteFilter = NoteKind | 'creencia' | null;
 const KIND_TABS: [NoteFilter, string][] = [[null, 'Todas'], ['diario', 'Diario'], ['nota', 'Notas'], ['idea', 'Ideas'], ['creencia', 'Creencias']];
 
 export function NotesView(p: Props) {
+  useBackClose(!!p.selected && !!p.onBack, () => p.onBack?.());
   const [q, setQ] = useState('');
   const [folder, setFolder] = useState('');
   const [idea, setIdea] = useState('');

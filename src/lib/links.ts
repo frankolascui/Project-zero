@@ -24,6 +24,9 @@ export function wikiQuery(textBefore: string): string | null {
   return m ? m[1] : null;
 }
 
+/** Un [[Título]], [[Título|alias]] o [[Título#sección]] recién cerrado al final de lo escrito. */
+export const CLOSED_WIKI = /(?<![![])\[\[([^[\]|#\n]+)(?:#[^[\]|\n]*)?(?:\|([^[\]\n]+))?\]\]$/;
+
 /** Notas que encajan con lo escrito tras «[[»: primero las que empiezan así, luego las que lo contienen. */
 export function suggestNotes(notes: Note[], query: string, exclude: string | null, max = 6): Note[] {
   const q = query.trim().toLowerCase();
