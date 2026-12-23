@@ -11,6 +11,7 @@ import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practi
 import { migrateToPaths } from './lib/migrate';
 import { AREAS_VERSION, upgradeAreas } from './lib/areas';
 import { importPaths } from './lib/paths';
+import { applySystem, checkSystem, isSystem, systemHash, systemState } from './lib/system';
 import { download } from './ui/download';
 import { excelsiorDay } from './lib/excelsior';
 import { DayCloseBox } from './ui/ExcelsiorBits';
@@ -72,12 +73,15 @@ export function App() {
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
   const [kindFilter, setKindFilter] = useState<NoteFilter>(null);
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
+  const [systemMsg, setSystemMsg] = useState('');
   const [practices, setPractices] = useState<Practice[]>([]);
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
   /** Partida de Excelsior de esta cuenta, tal cual (solo lectura, solo en memoria). */
   const [exState, setExState] = useState<unknown>(null);
   const [exNights, setExNights] = useState<unknown[] | null>(null);
   const exRead = useRef(0);
+  /** La partida se leyó bien: sin esto no se escribe nada automático sobre un plan vacío por error. */
+  const loadedOk = useRef(false);
   const pending = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -114,6 +118,7 @@ export function App() {
         (upAreas ? s.saveAreas(loaded.areas) : Promise.resolve()).then(() => s.savePlan(loaded.plan)).catch(() => { /* se reintenta en el próximo guardado */ });
       }
       setData(loaded);
+      loadedOk.current = true;
       setStore(s);
       setBoot('ready');
       loadPractices(s);
@@ -293,6 +298,34 @@ export function App() {
     if (planTimer.current) clearTimeout(planTimer.current);
     planTimer.current = setTimeout(savePlanNow, 400);
   }, [savePlanNow]);
+
+  // Sistema Straight Seven: lo que escribe el mentor en la carpeta entra solo al abrir o al volver a la ventana…
+  const latest = useRef(data);
+  latest.current = data;
+  const badSystem = useRef('');
+  useEffect(() => {
+    if (boot !== 'ready' || !isFolder(store) || !loadedOk.current) return;
+    const read = async () => {
+      const text = await store.readSystem().catch(() => null);
+      if (!text) return;
+      const { plan, areas } = latest.current, hash = systemHash(text);
+      if (plan.systemSeen === hash || badSystem.current === hash) return;
+      try {
+        const r = applySystem(plan, text, areas, Date.now());
+        changePlan(r.plan);
+        setSystemMsg(`Tu mentor actualizó el sistema: ${r.ranked.length} rangos y ${r.added.length} caminos nuevos.${r.warnings.length ? ` Avisos: ${r.warnings.join(' ')}` : ''}`);
+      } catch (e) { badSystem.current = hash; setSystemMsg((e as Error).message); }
+    };
+    read();
+    window.addEventListener('focus', read);
+    return () => window.removeEventListener('focus', read);
+  }, [boot, store, changePlan]);
+  // …y el estado (rangos, pasos superados, prácticas) vuelve a la carpeta para que el mentor lo lea.
+  useEffect(() => {
+    if (boot !== 'ready' || !isFolder(store) || !loadedOk.current) return;
+    const t = setTimeout(() => { store.writeState(systemState(data.plan, data.areas, practices, dayKey(Date.now()), checkSystem(data.plan, data.areas))).catch(() => {}); }, 1000);
+    return () => clearTimeout(t);
+  }, [boot, store, data.plan, data.areas, practices]);
 
   // Informe semanal: se genera al abrir tras cerrar la semana (con los datos de Excelsior ya leídos).
   useReportAuto({ plan: data.plan, areas: data.areas, notes: data.notes, practices, excelsior: exState, nights: exNights ?? undefined, ready: boot === 'ready' && (!userId || (exState !== null && exNights !== null)), onPlan: (p) => changePlan(p) });
@@ -484,6 +517,7 @@ export function App() {
       <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
+        {systemMsg && <p className="notice" role="status">{systemMsg} <button type="button" className="link" onClick={() => setSystemMsg('')}>Cerrar</button></p>}
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
@@ -503,7 +537,9 @@ export function App() {
             folder={{ supported: vaultSupported(), name: isFolder(store) ? store.folderName || 'tu carpeta' : null, cloud: !!userId, mirror: !!localStorage.getItem(MIRROR_FLAG), onConnect: connectFolder, onDisconnect: disconnectFolder, onMirror: setMirror }}
             onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...data.notes]); }}
             onConvertLinks={() => convertLinks(data.notes)}
-            onImportPaths={(text) => { const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}
+            onImportPaths={(text) => {
+              if (isSystem(text)) { const s = applySystem(data.plan, text, data.areas, Date.now()); changePlan(s.plan); return s; }
+              const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}
             onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
           <NotesView title={areaFilter ? 'Notas del ámbito' : 'Notas'} kindTabs={areaFilter ? undefined : { value: kindFilter, onChange: (k) => { setKindFilter(k); setSelectedId(null); setDraft(null); } }} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}

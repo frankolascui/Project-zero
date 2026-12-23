@@ -14,6 +14,7 @@ import { isPlanned, practicesOn, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { addDays } from '../lib/plan';
+import { setPathPaused } from '../lib/paths';
 import {
   completeStep, createPath, generatePath, loadAi, parseLines, parsePath, pathPrompt, pathProgress, pathState,
   saveAi, undoStep, generateXp, setPathXp, xpPrompt, pathSteps,
@@ -45,7 +46,7 @@ export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath
             <NowStrip areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} />
             <div className="row"><button type="button" className="primary" onClick={() => setCreating(null)}>+ Nuevo camino</button>
               <span className="muted small">{paths.length} {paths.length === 1 ? 'camino' : 'caminos'} · {todayCount} en Hoy</span></div>
-            <BigTree areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} />
+            <BigTree areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} onPause={(id, paused) => onPlan(setPathPaused(plan, id, paused))} />
           </>}
     </div>
   );

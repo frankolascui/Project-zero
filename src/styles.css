@@ -704,6 +704,12 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
 .bt-side-head { display: flex; align-items: center; gap: 12px; }
 .bt-big-ico { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid hsl(var(--h) var(--s) 62%); flex: none; }
 .bt-side-name { display: block; font-size: 20px; color: hsl(var(--h) var(--s) 72%); }
+.bt-rk { display: inline-block; min-width: 18px; margin-right: 6px; text-align: center; color: hsl(var(--h) var(--s) 72%); }
+.bt-seven { display: grid; gap: 6px; }
+.bt-seven strong { font-size: 18px; }
+.bt-pips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.bt-pips i { height: 6px; border-radius: 3px; background: var(--line-2); }
+.bt-pips i.on { background: hsl(var(--h) var(--s) 60%); }
 .bt-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .bt-stats > div { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); text-align: center; }
 .bt-stats b { font-size: 18px; font-variant-numeric: tabular-nums; }

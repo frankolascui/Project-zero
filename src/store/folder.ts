@@ -31,7 +31,13 @@ export type FolderStore = Store & {
   /** Escribe notas que vienen de otro sitio (la nube, este navegador) sin pisar las que ya están. Devuelve cuántas escribió. */
   adopt(notes: Note[]): Promise<number>;
   folderName: string;
+  /** Texto de Sistema/straight-seven.json (lo escribe el mentor), o null si no está. */
+  readSystem(): Promise<string | null>;
+  /** Deja el estado para el mentor en Sistema/estado.json. Solo si la carpeta Sistema ya existe. */
+  writeState(text: string): Promise<void>;
 };
+
+export const SYSTEM_DIR = 'Sistema';
 
 async function walk(dir: DirLike, prefix = ''): Promise<{ path: string; file: FileLike }[]> {
   const out: { path: string; file: FileLike }[] = [];
@@ -204,6 +210,17 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
       for (const n of fresh) await writeNote(n, all);
       notes = all;
       return fresh.length;
+    }),
+    readSystem: () => serial(async () => {
+      const fh = await fileAt(`${SYSTEM_DIR}/straight-seven.json`);
+      return fh ? (await fh.getFile()).text() : null;
+    }),
+    writeState: (text) => serial(async () => {
+      try { await dirFor(root, SYSTEM_DIR, false); } catch { return; }
+      const path = `${SYSTEM_DIR}/estado.json`;
+      const fh = await fileAt(path);
+      if (fh && (await (await fh.getFile()).text()) === text) return;
+      await writeFile(path, text);
     }),
     saveAreas: (a) => base.saveAreas(a),
     savePlan: (p) => base.savePlan(p),
