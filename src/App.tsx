@@ -29,6 +29,7 @@ import { snapshotFrom } from './lib/habits';
 import { NotesView, type NoteFilter } from './ui/NotesView';
 import { useReportAuto } from './ui/ReportCard';
 import { SkillTree } from './ui/SkillTree';
+import { RankUp } from './ui/Ranks';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 import { folderStore, type DirLike, type FolderStore } from './store/folder';
@@ -520,6 +521,7 @@ export function App() {
           </div>
         </div>
       )}
+      <RankUp plan={data.plan} areas={data.areas} />
       <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}

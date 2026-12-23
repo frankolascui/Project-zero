@@ -5,6 +5,9 @@ import type { Area, Plan } from '../types';
 import { HUB_R, layoutTree, activePaths, type TreeNode, type TreeZone } from '../lib/tree';
 import { iconPath } from './Icon';
 import { rankOf, TARGET } from '../lib/system';
+import { overall, rankName } from '../lib/ranks';
+import { RankBadge } from './RankBadge';
+import { AreaRank } from './Ranks';
 import { levelOf, pathsXp, STEP_XP } from '../lib/level';
 import { dayKey } from '../lib/ids';
 import { isPlanned } from '../lib/practice';
@@ -127,8 +130,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const iconOf = (z: TreeZone) => iconPath(ICONS[z.area?.id ?? ''] ?? 'arbol');
   const zs = zone ? zStats(zone) : { total: 0, done: 0, xp: 0 };
   const ranks = new Map(all.zones.map((z) => [z.key, z.area ? rankOf(plan, areas, z.area.id) : null]));
-  const measured = [...ranks.values()].filter((r) => r !== null);
-  const zr = zone ? ranks.get(zone.key) ?? null : null;
+  const total = overall(plan, areas);
   const stepDetail = (txt?: string) => (txt ? txt.slice(0, 110) + (txt.length > 110 ? '…' : '') : '');
 
   return (
@@ -143,21 +145,26 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
       </nav>
       <div className="bt-layout">
       <aside className="bt-side bt-left" aria-label="Progreso">
+        {total && (
+          <div className="rk-top">
+            <RankBadge rank={total.rank} size={72} />
+            <div><span className="label">Tu rango</span><strong className="rk-name">{rankName(total.rank)}</strong><span className="muted small">{total.at7} de {all.zones.filter((z) => z.area).length} en {rankName(TARGET)}</span></div>
+          </div>
+        )}
         <div className="bt-rank">
           <span className="label">Progreso</span>
           <strong className="bt-rank-name">Nivel {lv.level}</strong>
           <span className="bt-hud-bar"><i style={{ width: `${Math.round(lv.pct * 100)}%` }} /></span>
           <span className="muted small">{lv.into} / {lv.need} XP</span>
-          {measured.length > 0 && <span className="small">Straight Seven: <b>{measured.filter((r) => r.rank >= TARGET).length} de {all.zones.filter((z) => z.area).length}</b> ámbitos en {TARGET}</span>}
         </div>
         <div className="bt-side-title"><span className="label">Ámbitos</span><span className="muted small">{doneSteps} de {totalSteps} pasos</span></div>
         <ul className="bt-area-list">
           {all.zones.map((z) => { const st = zStats(z); return (
             <li key={z.key}>
               <button type="button" className={`bt-area-row${z.key === curKey ? ' on' : ''}`} style={hueStyle(z)} onClick={() => setAreaKey(z.key)}>
-                <svg className="bt-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={iconOf(z)} /></svg>
+                {ranks.get(z.key) ? <RankBadge rank={ranks.get(z.key)!.rank} size={30} /> : <svg className="bt-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={iconOf(z)} /></svg>}
                 <span className="bt-area-row-name">{z.area?.name ?? 'Sin ámbito'}</span>
-                <span className="muted small">{ranks.get(z.key) ? <b className="bt-rk" title={`Rango ${ranks.get(z.key)!.rank}; meta ${TARGET}`}>{ranks.get(z.key)!.rank}</b> : null}{st.done}/{st.total}</span>
+                <span className="muted small">{st.done}/{st.total}</span>
                 <span className="bt-row-bar"><i style={{ width: `${st.total ? Math.round((st.done / st.total) * 100) : 0}%` }} /></span>
               </button>
             </li>
@@ -255,14 +262,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
           <span className="bt-big-ico">{zone && <svg className="bt-ico" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d={iconOf(zone)} /></svg>}</span>
           <div><span className="label">Rama de vida</span><strong className="bt-side-name">{zone?.area?.name ?? 'Sin ámbito'}</strong></div>
         </div>
-        {zr && (
-          <div className="bt-seven">
-            <div className="bt-side-title"><span className="label">Rango</span><strong>{zr.rank} <span className="muted small">de {TARGET} · empezaste en {zr.info.start}</span></strong></div>
-            <span className="bt-pips" aria-hidden="true">{Array.from({ length: TARGET }, (_, i) => <i key={i} className={i < zr.rank ? 'on' : ''} />)}</span>
-            {zr.info.seven && <span className="small"><b>Tu 7:</b> {zr.info.seven}</span>}
-            {zr.byPaths ? <span className="muted small">Subiste con tus caminos. Pide a tu mentor que lo confirme.</span> : zr.info.missing && <span className="muted small">Falta: {zr.info.missing}</span>}
-          </div>
-        )}
+        {zone?.area && <AreaRank plan={plan} areas={areas} areaId={zone.area.id} />}
         <div className="bt-stats">
           <div><span className="label">Puntos</span><b>{zs.xp}</b></div>
           <div><span className="label">Pasos</span><b>{zs.done}/{zs.total}</b></div>
@@ -270,7 +270,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
         </div>
         {selGoal && selStep && selNode && (
           <div className="bt-sel" aria-live="polite">
-            <span className="label">{selGoal.title} · {selGoal.status === 'pausada' ? 'En pausa' : stateText}{selStep.rank ? ` · rango ${selStep.rank}` : ''}</span>
+            <span className="label">{selGoal.title} · {selGoal.status === 'pausada' ? 'En pausa' : stateText}{selStep.rank ? ` · ${rankName(selStep.rank)}` : ''}</span>
             <strong>{selNode.index + 1}. {selStep.title}</strong>
             {selStep.check && <span className="muted small">Lo superas cuando: {selStep.check}</span>}
             <div className="row bt-detail-actions">

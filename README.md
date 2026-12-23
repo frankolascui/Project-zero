@@ -29,6 +29,7 @@ Un rango del 1 al 10 por ámbito, con el 7 como meta (tu 7, escrito en hechos).
 - Tu mentor (Claude, con las instrucciones de `CLAUDE.md` en tu carpeta de notas) hace la entrevista y escribe `Sistema/straight-seven.json`: `rangos` por ámbito y `paths` con pasos que llevan `rango`.
 - La app lo aplica sola al abrir o al volver a la ventana, una vez por versión. No borra ni cambia caminos que ya tienes. Sin carpeta: Ajustes → Importar caminos.
 - El rango sube a N cuando están hechos los pasos de ese rango en todos los caminos del ámbito. Una medición nueva del mentor manda.
+- Los 10 rangos: Hierro, Bronce, Plata, Oro, Platino, Esmeralda, **Diamante** (7, la meta), Maestro, Gran Maestro y Challenger. Dentro de cada uno, III, II y I según los pasos hechos (`src/lib/ranks.ts`). Insignias propias en SVG (`src/ui/RankBadge.tsx`).
 - La app deja `Sistema/estado.json` (rangos, pasos, prácticas de 28 días y avisos) para que el mentor lo lea. Reglas en `src/lib/system.ts`.
 
 ## Puesta en marcha

@@ -8,6 +8,7 @@ import { practicesOn } from '../lib/practice';
 import { pathProgress } from '../lib/paths';
 import { addDays, mondayOf, reviewOf } from '../lib/plan';
 import { Editor } from './Editor';
+import { RanksCard } from './Ranks';
 import { ReportCard } from './ReportCard';
 import { ExcelsiorToday, DayCloseBox } from './ExcelsiorBits';
 import type { ExcelsiorDay } from '../lib/excelsior';
@@ -90,6 +91,8 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
               </p>
             </div>
           )}
+
+          <RanksCard plan={plan} areas={areas} onOpen={() => go('arbol')} />
 
           <ExcelsiorToday day={excelsior} />
 

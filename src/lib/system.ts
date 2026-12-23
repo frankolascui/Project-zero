@@ -22,7 +22,7 @@ const rootOf = (areas: Area[], id: string | null): string | null => {
 };
 
 /** Pasos con rango de todos los caminos de un ámbito (y sus subámbitos). */
-function rankedSteps(plan: Plan, areas: Area[], areaId: string): Step[] {
+export function rankedSteps(plan: Plan, areas: Area[], areaId: string): Step[] {
   const ids = new Set(plan.goals.filter((g) => g.path && g.status !== 'descartada' && rootOf(areas, g.areaId) === areaId).map((g) => g.id));
   return plan.steps.filter((s) => ids.has(s.goalId) && s.rank !== undefined);
 }
