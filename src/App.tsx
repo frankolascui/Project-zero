@@ -26,6 +26,7 @@ import { ReviewView } from './ui/Review';
 import { RoutineView } from './ui/RoutineView';
 import { snapshotFrom } from './lib/habits';
 import { NotesView, type NoteFilter } from './ui/NotesView';
+import { QuickCapture } from './ui/QuickCapture';
 import { useReportAuto } from './ui/ReportCard';
 import { SkillTree } from './ui/SkillTree';
 import { ImportExport } from './ui/ImportExport';
@@ -389,6 +390,7 @@ export function App() {
     history[first || onLayer() ? 'replaceState' : 'pushState']({ view }, '');
   }, [view, boot]);
 
+  const [capturing, setCapturing] = useState(false);
   // Atajos como en Excelsior: Ctrl+B pliega la barra; Ctrl+↑/↓ cambia de sección.
   const goRef = useRef(go);
   goRef.current = go;
@@ -406,6 +408,11 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleFold(); return; }
+      if (e.key.toLowerCase() === 'i') {
+        // Dentro del editor, Ctrl+I sigue siendo cursiva.
+        if ((e.target as HTMLElement | null)?.closest('[contenteditable="true"]')) return;
+        e.preventDefault(); setCapturing(true); return;
+      }
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       const t = e.target as HTMLElement | null;
       if (t?.closest('input, textarea, select, [contenteditable="true"]')) return;
@@ -480,6 +487,10 @@ export function App() {
             <p className="me-sub sheet-foot">{statusDot}{email ?? 'Sin cuenta'} · {whereLabel}</p>
           </div>
         </div>
+      )}
+      {capturing && (
+        <QuickCapture onClose={() => setCapturing(false)}
+          onSave={(text) => changeNote(newNote('idea', Date.now(), { folder: 'Bandeja', title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` }))} />
       )}
       <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
