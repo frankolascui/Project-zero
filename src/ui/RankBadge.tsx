@@ -1,73 +1,87 @@
-// Insignias de rango dibujadas en SVG: escudo tallado con gema. Cada rango añade una pieza (galones, alas, corona, rayos),
-// así se distinguen por la silueta y no solo por el color.
+// Insignias de rango en SVG: una forma plana por rango, con borde claro, canto oscuro y una estrella blanca.
+// Desde Esmeralda se añade una pieza por rango (alas, brillo, destellos): se distinguen por la silueta y no solo por el color.
 import { useId } from 'react';
 import { RANKS } from '../lib/ranks';
 
-const poly = (n: number, r: number, cx = 60, cy = 58, turn = -Math.PI / 2) =>
-  Array.from({ length: n }, (_, i) => { const a = turn + (i * 2 * Math.PI) / n; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r] as const; });
-const pts = (ps: readonly (readonly [number, number])[]) => ps.map((p) => p.map((v) => Math.round(v * 10) / 10).join(',')).join(' ');
+type Pt = readonly [number, number];
+const CX = 60, CY = 57;
+const path = (ps: readonly Pt[]) => `M${ps.map((p) => p.map((v) => Math.round(v * 10) / 10).join(' ')).join(' L')} Z`;
+/** Polígono regular; con `inner` alterna dos radios y sale una estrella. */
+const poly = (n: number, r: number, turn = 0, inner = r) =>
+  path(Array.from({ length: inner === r ? n : n * 2 }, (_, i) => {
+    const k = inner === r ? n : n * 2, a = -Math.PI / 2 + turn + (i * 2 * Math.PI) / k, q = i % 2 && inner !== r ? inner : r;
+    return [CX + Math.cos(a) * q, CY + Math.sin(a) * q] as const;
+  }));
 
-/** Gema tallada: cada cara lleva una luz distinta, como si la iluminaran desde arriba a la izquierda. */
-function Gem({ sides, r, c }: { sides: number; r: number; c: readonly string[] }) {
-  const out = poly(sides, r), inn = poly(sides, r * 0.52);
+// Solo el núcleo: el borde, el centro y el canto salen de engordar el mismo trazo, así el marco mide igual en todas.
+const SHAPES: readonly string[] = [
+  poly(4, 34, Math.PI / 4),
+  'M34 33 H86 V56 A26 26 0 0 1 34 56 Z',
+  poly(4, 33),
+  poly(5, 31, Math.PI / 5),
+  poly(6, 31),
+  poly(6, 31),
+  poly(7, 31),
+  'M33 32 L60 41 L87 32 L83 68 L60 87 L37 68 Z',
+  'M33 34 L47 40 L60 29 L73 40 L87 34 L83 68 L60 87 L37 68 Z',
+  poly(10, 34, 0, 27),
+];
+const NONE = poly(7, 31);
+const STAR = 'M60 41 L65 52 L76 57 L65 62 L60 73 L55 62 L44 57 L55 52 Z';
+
+/** Plumas del ala derecha, de abajo arriba; la izquierda es su espejo. */
+const WINGS: Record<number, number> = { 6: 1, 7: 2, 8: 3, 9: 3, 10: 3 };
+const FEATHERS = ['M78 76 L98 69 L106 60 L102 74 L84 86 Z', 'M80 62 L100 53 L111 41 L107 58 L84 72 Z', 'M80 48 L101 37 L115 20 L111 42 L84 58 Z'];
+
+function Star() {
   return (
-    <g>
-      {out.map((p, i) => {
-        const j = (i + 1) % sides, a = -Math.PI / 2 + ((i + 0.5) * 2 * Math.PI) / sides;
-        const light = (Math.cos(a + (3 * Math.PI) / 4) + 1) / 2;
-        return <g key={i}><polygon points={pts([p, out[j], inn[j], inn[i]])} fill={c[1]} /><polygon points={pts([p, out[j], inn[j], inn[i]])} fill={light > 0.5 ? '#fff' : '#000'} opacity={Math.abs(light - 0.5) * 1.1} /></g>;
-      })}
-      <polygon points={pts(inn)} fill={c[0]} /><polygon points={pts([inn[0], ...inn.slice(Math.ceil(sides / 2))])} fill="#fff" opacity=".35" />
-    </g>
+    <>
+      <path d={STAR} fill="#000" stroke="#000" strokeWidth="13" opacity=".2" />
+      <path d={STAR} fill="#fff" stroke="#fff" strokeWidth="3" />
+      <path d="M60 57 L76 57 L65 62 L60 73 Z" fill="#000" opacity=".09" />
+      <path d="M60 57 L44 57 L55 62 L60 73 Z" fill="#000" opacity=".04" />
+    </>
   );
 }
-
-/** Plumas de un lado; el otro es su espejo. */
-const WINGS: Record<number, number> = { 5: 2, 6: 3, 7: 4, 8: 4, 9: 5, 10: 5 };
-const feather = (k: number, n: number) => {
-  const y = 80 - k * 10, len = 13 + k * (n > 4 ? 5 : 5.5), tip = y - 13 - k * 4;
-  return `M84 ${y} L${84 + len} ${tip} L${84 + len - 5} ${tip + 11} L84 ${y + 9} Z`;
-};
-const GEM_SIDES = [0, 4, 4, 5, 6, 6, 6, 8, 8, 8, 10];
 
 export function RankBadge({ rank, size = 48, title, dim = false }: { rank: number | null; size?: number; title?: string; dim?: boolean }) {
   const id = useId().replace(/:/g, '');
   const info = rank ? RANKS[rank - 1] : null;
   const label = title ?? (info ? `${info.name}, rango ${rank}` : 'Sin rango');
+  const svg = { width: size, height: size, viewBox: '0 0 120 120', role: 'img', 'aria-label': label, strokeLinejoin: 'round' } as const;
   if (!info || !rank) return (
-    <svg className="rk-badge" width={size} height={size} viewBox="0 0 120 120" role="img" aria-label={label}>
-      <path d="M60 14 L94 28 V62 Q94 88 60 106 Q26 88 26 62 V28 Z" fill="none" stroke="var(--line-2)" strokeWidth="4" strokeDasharray="8 7" />
-      <text x="60" y="72" textAnchor="middle" fontSize="34" fontWeight="700" fill="var(--ink-3)">?</text>
+    <svg className="rk-badge" {...svg}>
+      <path d={NONE} fill="#6b7078" stroke="#6b7078" strokeWidth="24" />
+      <path d={NONE} fill="#2b2d31" stroke="#2b2d31" strokeWidth="7" />
+      <g opacity=".55"><Star /></g>
     </svg>
   );
-  const [hi, mid, lo, deep] = info.colors, wings = WINGS[rank] ?? 0;
-  const spikes = rank >= 9 ? 5 : rank >= 7 ? 3 : rank >= 4 ? 1 : 0;
+  const [rimA, rimB, inA, inB, deep] = info.colors, shape = SHAPES[rank - 1], wings = WINGS[rank] ?? 0, top = rank === 10;
   const url = (k: string) => `url(#${id}${k})`;
+  const grad = (k: string, stops: readonly string[], x2 = 60) => (
+    <linearGradient id={`${id}${k}`} gradientUnits="userSpaceOnUse" x1={120 - x2} y1="14" x2={x2} y2="100">
+      {stops.map((c, i) => <stop key={i} offset={i / (stops.length - 1)} stopColor={c} />)}
+    </linearGradient>
+  );
   return (
-    <svg className={`rk-badge${dim ? ' dim' : ''}`} width={size} height={size} viewBox="0 0 120 120" role="img" aria-label={label}>
+    <svg className={`rk-badge${dim ? ' dim' : ''}`} {...svg}>
       <defs>
-        <linearGradient id={`${id}f`} x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stopColor={hi} /><stop offset=".5" stopColor={mid} /><stop offset="1" stopColor={lo} /></linearGradient>
-        <linearGradient id={`${id}p`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={lo} /><stop offset="1" stopColor={deep} /></linearGradient>
-        <linearGradient id={`${id}w`} x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor={lo} /><stop offset="1" stopColor={hi} /></linearGradient>
-        <radialGradient id={`${id}g`}><stop offset="0" stopColor={mid} stopOpacity=".75" /><stop offset="1" stopColor={mid} stopOpacity="0" /></radialGradient>
+        {top ? grad('r', [rimA, '#dfeaf8', rimB], 95) : grad('r', [rimA, rimB])}
+        {top ? grad('c', [inA, '#5cc0f5', inB, '#b5e58c'], 90) : grad('c', [inA, inB])}
+        <radialGradient id={`${id}g`}><stop offset=".5" stopColor={inB} stopOpacity=".38" /><stop offset="1" stopColor={inB} stopOpacity="0" /></radialGradient>
       </defs>
-      {rank >= 7 && <circle cx="60" cy="58" r="60" fill={url('g')} />}
-      {rank === 10 && Array.from({ length: 12 }, (_, i) => <path key={i} d="M50 58 L60 0 L70 58 Z" fill={i % 2 ? hi : mid} opacity=".55" transform={`rotate(${i * 30} 60 58)`} />)}
+      {rank >= 7 && <circle cx={CX} cy={CY + 2} r="60" fill={url('g')} />}
+      {top && [[60, 3, .34], [36, 9, .22], [84, 9, .22]].map(([x, y, k]) => <path key={x} d={STAR} fill="#fff" stroke="#fff" strokeWidth="4" transform={`translate(${x} ${y}) scale(${k}) translate(${-CX} ${-CY})`} />)}
       {wings > 0 && [1, -1].map((s) => (
         <g key={s} transform={s === 1 ? undefined : 'matrix(-1 0 0 1 120 0)'}>
-          {Array.from({ length: wings }, (_, k) => <path key={k} d={feather(k, wings)} fill={url('w')} stroke={deep} strokeWidth="1.6" strokeLinejoin="round" />)}
+          {FEATHERS.slice(0, wings).map((d) => <g key={d}><path d={d} fill={deep} stroke={deep} strokeWidth="7" transform="translate(0 2)" /><path d={d} fill={url('r')} stroke={url('r')} strokeWidth="3" /></g>)}
         </g>
       ))}
-      {spikes > 0 && Array.from({ length: spikes }, (_, i) => { const x = 60 + (i - (spikes - 1) / 2) * 13, h = 17 - Math.abs(i - (spikes - 1) / 2) * 4; return <path key={i} d={`M${x - 6} 24 L${x} ${22 - h} L${x + 6} 24 Z`} fill={url('f')} stroke={deep} strokeWidth="1.6" strokeLinejoin="round" />; })}
-      <path d="M60 18 L94 30 V64 Q94 92 60 111 Q26 92 26 64 V30 Z" fill={deep} />
-      <path d="M60 14 L94 27 V60 Q94 88 60 106 Q26 88 26 60 V27 Z" fill={url('f')} />
-      <path d="M60 24 L85 34 V60 Q85 81 60 95 Q35 81 35 60 V34 Z" fill={url('p')} />
-      <path d="M60 24 L35 34 V60 Q35 81 60 95 Z" fill="#fff" opacity=".08" />
-      <path d="M60 14 L26 27 V60 Q26 66 28 71 L35 66 V34 L60 24 Z" fill="#fff" opacity=".28" />
-      {rank <= 4 && Array.from({ length: rank - 1 }, (_, i) => <path key={i} d={`M46 ${80 - i * 0 + i * 6} L60 ${86 + i * 6} L74 ${80 + i * 6}`} fill="none" stroke={hi} strokeWidth="3" opacity={0.95 - i * 0.12} strokeLinejoin="round" />)}
-      <g transform={rank <= 4 ? 'translate(0 -5)' : 'translate(0 1)'}>
-        <Gem sides={GEM_SIDES[rank]} r={[0, 13, 14, 15, 16, 19, 20, 22, 22, 22, 23][rank]} c={[hi, mid]} />
-        {rank >= 8 && <path d="M60 47 L62.6 55.4 L71 58 L62.6 60.6 L60 69 L57.4 60.6 L49 58 L57.4 55.4 Z" fill="#fff" />}
+      <g transform={wings ? `translate(${CX} ${CY}) scale(.88) translate(${-CX} ${-CY})` : undefined}>
+        <path d={shape} fill={deep} stroke={deep} strokeWidth="24" transform="translate(0 6)" />
+        <path d={shape} fill={url('r')} stroke={url('r')} strokeWidth="24" />
+        <path d={shape} fill={url('c')} stroke={url('c')} strokeWidth="7" />
+        <Star />
       </g>
     </svg>
   );

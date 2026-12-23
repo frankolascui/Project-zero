@@ -2,18 +2,18 @@
 import type { Area, Plan } from '../types';
 import { rankedSteps, rankOf, TARGET } from './system';
 
-export interface RankName { name: string; /** claro, medio, oscuro, sombra */ colors: readonly [string, string, string, string] }
+export interface RankName { name: string; /** borde arriba y abajo, centro arriba y abajo, canto */ colors: readonly [string, string, string, string, string] }
 export const RANKS: readonly RankName[] = [
-  { name: 'Hierro', colors: ['#c3c8d0', '#7d8592', '#474d58', '#23272e'] },
-  { name: 'Bronce', colors: ['#f3c79b', '#c07f45', '#7a4719', '#3b1f08'] },
-  { name: 'Plata', colors: ['#ffffff', '#bfd0da', '#71899a', '#2c3c48'] },
-  { name: 'Oro', colors: ['#fff0b3', '#fbb731', '#b86a08', '#552d02'] },
-  { name: 'Platino', colors: ['#d8f6ff', '#4cc9f5', '#0b76ad', '#063652'] },
-  { name: 'Esmeralda', colors: ['#d5ffe2', '#35e27a', '#08873f', '#033d1d'] },
-  { name: 'Diamante', colors: ['#ffe3ff', '#ee6bff', '#8f25c9', '#3f0a63'] },
-  { name: 'Maestro', colors: ['#ffe2cc', '#ff8a3d', '#c23f06', '#571a02'] },
-  { name: 'Gran Maestro', colors: ['#ffd3d0', '#ff4a42', '#a90f16', '#4a0408'] },
-  { name: 'Challenger', colors: ['#fff6cf', '#63d6ff', '#6a4df0', '#22106b'] },
+  { name: 'Hierro', colors: ['#c9ced6', '#9aa2ad', '#8b949f', '#5d6671', '#2a3038'] },
+  { name: 'Bronce', colors: ['#ecc9a0', '#c08a5a', '#cd9552', '#94530f', '#472404'] },
+  { name: 'Plata', colors: ['#f2f7f9', '#bccfd8', '#cddae0', '#84a4b4', '#2b414c'] },
+  { name: 'Oro', colors: ['#fff1c4', '#fbb95c', '#fbd77f', '#f29009', '#5e3402'] },
+  { name: 'Platino', colors: ['#d9f1ff', '#66d3f8', '#a0dcfa', '#10b2ee', '#06365e'] },
+  { name: 'Esmeralda', colors: ['#d3fbe0', '#64ee92', '#9bf5bb', '#12d957', '#04492a'] },
+  { name: 'Diamante', colors: ['#ffdcff', '#f584fa', '#fbacfb', '#e935f0', '#560a5e'] },
+  { name: 'Maestro', colors: ['#ffc4ad', '#ffa262', '#ff8b62', '#fb6a10', '#5c2203'] },
+  { name: 'Gran Maestro', colors: ['#ff9d92', '#ff8078', '#ff4a35', '#e2202c', '#5a0508'] },
+  { name: 'Challenger', colors: ['#f6dcff', '#f3e3a0', '#a783f7', '#5fdcd2', '#2c0d58'] },
 ];
 export const rankName = (rank: number) => RANKS[rank - 1]?.name ?? 'Sin rango';
 
