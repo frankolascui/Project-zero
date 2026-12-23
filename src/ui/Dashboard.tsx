@@ -17,6 +17,8 @@ interface Props {
   plan: Plan; areas: Area[]; today: string; journal: Note | null;
   practices: Practice[]; onToggleDone: (p: Practice) => void; excelsior: ExcelsiorDay | null;
   onPlan: (p: Plan) => void; onNote: (n: Note) => void; onDeleteNote: (n: Note) => void; go: Go;
+  /** Con cuenta: las prácticas se ven también en el Hoy de Excelsior. */
+  cloud: boolean;
 }
 
 function useNow() {
@@ -28,7 +30,7 @@ function useNow() {
 const greeting = (h: number) => (h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches');
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').toUpperCase();
 
-export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, excelsior, onPlan, onNote, onDeleteNote, go }: Props) {
+export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, excelsior, onPlan, onNote, onDeleteNote, go, cloud }: Props) {
   const now = useNow();
   const [purpose, setPurpose] = useState(plan.purpose ?? '');
   const list = practicesOn(practices, today);
@@ -42,7 +44,7 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
   return (
     <section className="dash">
       <header className="dash-top">
-        <div className="clock">{h % 12 || 12}:{m}<small>{h < 12 ? 'AM' : 'PM'}</small></div>
+        <div className="clock">{h}:{m}</div>
         <div className="greet">
           <strong>{greeting(h)}</strong>
           <span>{now.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase())}</span>
@@ -86,7 +88,7 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
             <div className="card">
               <p className="label">Tu día</p>
               <p className="big-msg">
-                {done === list.length ? 'Todo lo elegido para hoy está hecho.' : `Te quedan ${list.length - done} de ${list.length}. Las marcas también en Excelsior.`}
+                {done === list.length ? 'Todo lo elegido para hoy está hecho.' : `Te quedan ${list.length - done} de ${list.length}.${cloud ? ' Las marcas también en Excelsior.' : ''}`}
               </p>
             </div>
           )}

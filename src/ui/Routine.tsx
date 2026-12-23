@@ -53,16 +53,16 @@ export function Routine({ plan, onPlan }: Props) {
               {shown.length === 0 && <tr><td colSpan={COLS.length + 3} className="muted">Nada este día.</td></tr>}
               {shown.map((r) => (
                 <tr key={r.id}>
-                  <td><input value={r.day} aria-label="Día" onChange={(e) => save(updateRow(rows, r.id, { day: e.target.value }))} /></td>
+                  <td data-label="Día"><input value={r.day} aria-label="Día" onChange={(e) => save(updateRow(rows, r.id, { day: e.target.value }))} /></td>
                   {COLS.map((c) => (
-                    <td key={c.key}><input value={r[c.key]} aria-label={c.label} onChange={(e) => save(updateRow(rows, r.id, { [c.key]: e.target.value }))} /></td>
+                    <td key={c.key} data-label={c.label} className={`rt-${c.key}`}><input value={r[c.key]} aria-label={c.label} onChange={(e) => save(updateRow(rows, r.id, { [c.key]: e.target.value }))} /></td>
                   ))}
-                  <td>
+                  <td data-label="Tipo">
                     <select value={r.kind} aria-label="Tipo" onChange={(e) => save(updateRow(rows, r.id, { kind: e.target.value }))}>
                       {[...new Set([...KINDS, r.kind].filter(Boolean))].map((k) => <option key={k}>{k}</option>)}
                     </select>
                   </td>
-                  <td><button type="button" className="ghost danger small" aria-label={`Borrar ${r.exercise || 'fila'}`} onClick={() => save(removeRow(rows, r.id))}>×</button></td>
+                  <td className="rt-del"><button type="button" className="ghost danger small" aria-label={`Borrar ${r.exercise || 'fila'}`} onClick={() => save(removeRow(rows, r.id))}>×</button></td>
                 </tr>
               ))}
             </tbody>

@@ -487,7 +487,7 @@ export function App() {
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} />
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} cloud={!!userId} />
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} nights={exNights ?? undefined} onChange={changePlan} /></>

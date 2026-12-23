@@ -205,7 +205,7 @@ label:has(> textarea) textarea { font-weight: 400; font-size: 14px; color: var(-
 .card.inner { background: var(--bg); }
 .days { display: inline-flex; gap: 3px; }
 .chip.day { min-height: 26px; padding: 0 7px; min-width: 26px; }
-.chip.day.today { border-color: var(--ink-3); }
+.chip.day.today { border-color: var(--ink-3); display: inline-flex; overflow: visible; align-content: center; }
 .chip.day.done { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 .spark { width: 100%; height: 80px; }
 .spark-line { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -716,4 +716,29 @@ h2 { font-size: 11px; font-weight: 700; letter-spacing: .16em; }
   .bt-left { display: none; }
   .bt-side { max-height: none; }
   .bt-main .bt-scroll { min-height: 420px; max-height: 70vh; }
+}
+
+/* En pantallas anchas los ámbitos pasan a otra línea en vez de cortarse */
+@media (min-width: 861px) { .bt-tabs { flex-wrap: wrap; overflow-x: visible; } }
+
+/* Rutina en el móvil: cada ejercicio es una ficha, sin scroll lateral */
+@media (max-width: 860px) {
+  .routine-scroll { overflow: visible; border: 0; }
+  .routine-table { display: block; min-width: 0; }
+  .routine-table thead { display: none; }
+  .routine-table tbody { display: grid; gap: 10px; }
+  .routine-table tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); }
+  .routine-table td { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 0; border: 0; grid-column: span 2; }
+  .routine-table td[colspan] { grid-column: 1 / -1; }
+  .routine-table td[data-label]::before { content: attr(data-label); font-size: 11.5px; color: var(--ink-2); }
+  .routine-table input, .routine-table select { min-height: 38px; border-color: var(--line); padding: 0 8px; }
+  .routine-table .rt-exercise, .routine-table .rt-note { grid-column: 1 / -1; }
+  .routine-table .rt-sets, .routine-table .rt-reps, .routine-table .rt-rir, .routine-table .rt-load { grid-column: span 1; }
+  .routine-table .rt-del { justify-items: end; align-content: end; }
+  .routine-table .rt-del button { min-width: 44px; min-height: 38px; }
+}
+
+/* El iPhone acerca la pantalla al tocar un campo con letra de menos de 16 px */
+@media (max-width: 860px), (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], .doc-title, .hero-text), textarea, select, .ProseMirror { font-size: 16px !important; }
 }

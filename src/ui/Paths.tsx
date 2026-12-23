@@ -129,12 +129,12 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
             {chosen.step.check && <div className="lesson-block"><span className="label">Lo superas cuando</span><p>{chosen.step.check}</p></div>}
             {chosen.step.drill && <div className="lesson-block"><span className="label">Práctica de una sesión</span><p>{chosen.step.drill}</p></div>}
             <StepNotes plan={plan} onPlan={onPlan} goalTitle={goal.title} areaId={goal.areaId ?? null} stepId={chosen.step.id} stepTitle={chosen.step.title} />
-            <p className="muted small">{chosen.step.xp ?? 15} XP en Excelsior por práctica · practicado {timesPracticed(practices, chosen.step.id)} {timesPracticed(practices, chosen.step.id) === 1 ? 'vez' : 'veces'}</p>
+            <p className="muted small">{chosen.step.xp ?? 15} XP por práctica · practicado {timesPracticed(practices, chosen.step.id)} {timesPracticed(practices, chosen.step.id) === 1 ? 'vez' : 'veces'}</p>
             {chosen.state === 'actual' && (
               <div className="step-actions">
                 <div className="step-plan">
                 <button type="button" className={isPlanned(practices, chosen.step.id, today) ? 'ghost' : 'teal'} onClick={() => onPractice(chosen.step.id, today)}
-                  title={isPlanned(practices, chosen.step.id, today) ? 'Quitar de Hoy' : 'Llevar a Hoy (aquí y en Excelsior)'}>
+                  title={isPlanned(practices, chosen.step.id, today) ? 'Quitar de Hoy' : 'Llevar a Hoy'}>
                   {isPlanned(practices, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
                 </button>
                 <button type="button" className="secondary" onClick={() => onPractice(chosen.step.id, addDays(today, 1))}>
