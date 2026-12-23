@@ -1,6 +1,7 @@
 // Caminos estilo Duolingo dentro del skill tree. Cada camino es una habilidad partida en pasos;
 // solo se abre el siguiente cuando superas el actual. La IA (opcional) solo propone los pasos.
 import { useState } from 'react';
+import { useBackClose } from '../lib/back';
 import { clampXp } from '../lib/practice';
 import { useNoteLinks } from './NoteLinks';
 import { Icon } from './Icon';
@@ -88,6 +89,8 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
   const today = dayKey(Date.now());
   const chosen = states.find((x) => x.step.id === sel);
   const [editing, setEditing] = useState(false);
+  useBackClose(true, onBack);
+  useBackClose(editing, () => setEditing(false));
   if (editing) return <PathEditor plan={plan} goalId={goalId} areas={areas} onPlan={onPlan} onDone={() => setEditing(false)} />;
 
   return (

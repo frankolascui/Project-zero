@@ -1,6 +1,6 @@
 // Editor de una nota, estilo documento: título, cuerpo con formato, etiquetas y ámbitos. Guarda solo mientras escribes.
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
+import { EditorContent, Extension, InputRule, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extension-placeholder';
 import { TaskList } from '@tiptap/extension-task-list';
@@ -10,7 +10,7 @@ import { KIND_LABEL, cleanFolder, folderTree, parseTags } from '../lib/notes';
 import { areaPath, flatten } from '../lib/areas';
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
-import { backlinks, NOTE_HREF, noteHref, suggestNotes, wikiQuery } from '../lib/links';
+import { backlinks, CLOSED_WIKI, NOTE_HREF, noteHref, suggestNotes, titleIndex, wikiQuery } from '../lib/links';
 import { useNoteLinks } from './NoteLinks';
 
 interface Props {
@@ -47,9 +47,28 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
     return q && !exact ? [...found, { id: null, title: q }] : found;
   };
 
+  // Al cerrar «]]» a mano se crea el enlace; si no existe una nota con ese título, se crea (como al elegirla).
+  const closeWiki = useRef(Extension.create({
+    name: 'closeWiki',
+    addInputRules() {
+      return [new InputRule({
+        find: CLOSED_WIKI,
+        handler: ({ state, range, match }) => {
+          const l = linksRef.current;
+          const title = match[1].trim();
+          if (!l || !title) return null;
+          const id = titleIndex(l.notes).get(title.toLowerCase()) ?? l.create(title);
+          const link = state.schema.marks.link.create({ href: noteHref(id) });
+          state.tr.replaceWith(range.from, range.to, state.schema.text((match[2] ?? title).trim(), [link])).removeStoredMark(state.schema.marks.link);
+        },
+      })];
+    },
+  })).current;
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
+      closeWiki,
       TaskList,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: note.kind === 'diario' ? '¿Qué ha pasado hoy? ¿Qué piensas, qué sientes, qué has aprendido?' : 'Escribe…' }),
