@@ -25,7 +25,8 @@ export function rankView(plan: Plan, areas: Area[], areaId: string): RankView | 
   if (!r) return null;
   const base = { rank: r.rank, name: rankName(r.rank), division: '', pct: 0, next: null, done: 0, total: 0 };
   if (r.rank >= TARGET) return { ...base, pct: 1 };
-  const steps = rankedSteps(plan, areas, areaId);
+  // Igual que en rankOf: lo superado antes de que el mentor midiera ya está en su rango y no cuenta para subir.
+  const steps = rankedSteps(plan, areas, areaId).filter((s) => !s.done || (s.doneAt ?? 0) > r.info.at);
   const next = Math.min(...steps.map((s) => s.rank!).filter((x) => x > r.rank && x <= TARGET));
   if (!Number.isFinite(next)) return base;
   // Los pasos de rangos anteriores solo cuentan si siguen sin hacer: también hay que superarlos.

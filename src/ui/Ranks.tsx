@@ -12,7 +12,7 @@ const hueStyle = (areas: Area[], id: string) => { const h = areaHue(areas, id); 
 const full = (v: RankView) => `${v.name}${v.division ? ` ${v.division}` : ''}`;
 
 /** Hoy: tu rango de conjunto y los 7 ámbitos. No sale hasta que haces la entrevista. */
-export function RanksCard({ plan, areas, onOpen }: { plan: Plan; areas: Area[]; onOpen: () => void }) {
+export function RanksCard({ plan, areas, onOpen }: { plan: Plan; areas: Area[]; onOpen: (areaId: string) => void }) {
   const all = overall(plan, areas);
   if (!all) return null;
   return (
@@ -24,7 +24,7 @@ export function RanksCard({ plan, areas, onOpen }: { plan: Plan; areas: Area[]; 
       </div>
       <ul className="rk-grid">
         {roots(areas).map((a) => { const v = rankView(plan, areas, a.id); return (
-          <li key={a.id}><button type="button" className="rk-cell" onClick={onOpen} title={v ? `${a.name}: ${full(v)}` : `${a.name}: sin rango`}>
+          <li key={a.id}><button type="button" className="rk-cell" onClick={() => onOpen(a.id)} title={v ? `${a.name}: ${full(v)}` : `${a.name}: sin rango`}>
             <RankBadge rank={v?.rank ?? null} size={44} /><span>{a.name}</span>
           </button></li>
         ); })}
@@ -56,30 +56,46 @@ export function AreaRank({ plan, areas, areaId }: { plan: Plan; areas: Area[]; a
 
 const SEEN = 'pz:ranks-seen';
 type Seen = Record<string, number>;
-const readSeen = (): Seen | null => { try { const v = JSON.parse(localStorage.getItem(SEEN) ?? 'null'); return v && typeof v === 'object' ? v as Seen : null; } catch { return null; } };
+// Si el navegador no deja guardar, vale la memoria de esta visita.
+const memory = new Map<string, string>();
+const readSeen = (key: string): Seen | null => {
+  try { const v = JSON.parse(memory.get(key) ?? localStorage.getItem(key) ?? 'null'); return v && typeof v === 'object' ? v as Seen : null; } catch { return null; }
+};
+const writeSeen = (key: string, value: string) => {
+  try { localStorage.setItem(key, value); memory.delete(key); } catch { memory.set(key, value); }
+};
 
 /** Sale sola al subir de rango (o la primera vez, con tu punto de partida). Si bajas, no dice nada: solo se apunta. */
-export function RankUp({ plan, areas }: { plan: Plan; areas: Area[] }) {
+export function RankUp({ plan, areas, account }: { plan: Plan; areas: Area[]; /** cada cuenta lleva sus rangos vistos */ account: string }) {
   const [queue, setQueue] = useState<({ kind: 'start' } | { kind: 'up'; area: Area; from: number; to: number })[]>([]);
   const btn = useRef<HTMLButtonElement>(null);
   const now = JSON.stringify(Object.fromEntries(roots(areas).flatMap((a) => { const r = rankOf(plan, areas, a.id); return r ? [[a.id, r.rank]] : []; })));
   useEffect(() => {
     const cur = JSON.parse(now) as Seen;
     if (!Object.keys(cur).length) return;
-    const seen = readSeen();
-    localStorage.setItem(SEEN, now);
+    const seen = readSeen(`${SEEN}:${account}`);
+    writeSeen(`${SEEN}:${account}`, now);
     if (!seen) { setQueue([{ kind: 'start' }]); return; }
     const ups = roots(areas).flatMap((area) => (seen[area.id] && cur[area.id] > seen[area.id] ? [{ kind: 'up' as const, area, from: seen[area.id], to: cur[area.id] }] : []));
     if (ups.length) setQueue((q) => [...q, ...ups]);
-  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [now, account]); // eslint-disable-line react-hooks/exhaustive-deps
   const item = queue[0], close = () => setQueue([]);
   useBackClose(!!item, close);
-  useEffect(() => { if (item) btn.current?.focus(); }, [item]);
+  useEffect(() => {
+    if (!item) return;
+    btn.current?.focus();
+    // En la ventana y no en el diálogo: pulsar el fondo quita el foco y Escape debe seguir cerrando.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setQueue([]); }
+      if (e.key === 'Tab') { e.preventDefault(); btn.current?.focus(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [item]);
   if (!item) return null;
   const all = overall(plan, areas);
   return (
-    <div className="rk-overlay" role="dialog" aria-modal="true" aria-label={item.kind === 'up' ? 'Subes de rango' : 'Tu punto de partida'}
-      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } if (e.key === 'Tab') e.preventDefault(); }}>
+    <div className="rk-overlay" role="dialog" aria-modal="true" aria-label={item.kind === 'up' ? 'Subes de rango' : 'Tu punto de partida'}>
       <div className="rk-modal" key={item.kind === 'up' ? `${item.area.id}${item.to}` : 'start'} style={item.kind === 'up' ? hueStyle(areas, item.area.id) : undefined}>
         {item.kind === 'up' ? (
           <>

@@ -22,6 +22,15 @@ describe('rangos', () => {
     p = completeStep(p, ids[2], 20); expect(see()).toEqual(['Platino', 'III', 7, 0, 1]);
     p = completeStep(p, ids[3], 20); expect(see()).toEqual(['Diamante', '', null, 0, 0]);
   });
+  it('si el mentor vuelve a medir más bajo, los pasos de antes no llenan la barra', () => {
+    let p = base();
+    const ids = pathSteps(p, p.goals[0].id).map((s) => s.id);
+    for (const id of ids.slice(0, 3)) p = completeStep(p, id, 20);
+    p = applySystem(p, JSON.stringify({ fecha: 'y', rangos: [{ area: 'salud', rango: 4, fecha: 'y' }] }), areas, 30).plan;
+    expect(rankView(p, areas, 'salud')).toMatchObject({ name: 'Oro', division: 'III', next: 7, done: 0, total: 1 });
+    p = completeStep(p, ids[3], 40);
+    expect(rankView(p, areas, 'salud')).toMatchObject({ name: 'Diamante' });
+  });
   it('sin medir, en la meta y sin caminos', () => {
     const p = base();
     expect(rankView(p, areas, 'hobbies')).toBeNull();

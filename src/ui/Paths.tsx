@@ -22,9 +22,9 @@ import {
 } from '../lib/paths';
 
 interface PracticeProps { practices: Practice[]; onPractice: (stepId: string, day: string) => void; onDeletePath: (goalId: string) => void }
-interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void; onOpenArea: (id: string) => void }
+interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: Plan) => void; onOpenArea: (id: string) => void; startArea: string | null }
 
-export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath, onOpenArea }: Props) {
+export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath, onOpenArea, startArea }: Props) {
   const [open, setOpen] = useState<{ id: string; step: string | null } | null>(null);
   const [creating, setCreating] = useState<string | null | false>(false); // false = cerrado; string/null = ámbito elegido
   const paths = plan.goals.filter((g) => g.path && g.status !== 'descartada');
@@ -46,7 +46,7 @@ export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath
             <NowStrip areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} />
             <div className="row"><button type="button" className="primary" onClick={() => setCreating(null)}>+ Nuevo camino</button>
               <span className="muted small">{paths.length} {paths.length === 1 ? 'camino' : 'caminos'} · {todayCount} en Hoy</span></div>
-            <BigTree areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} onPause={(id, paused) => onPlan(setPathPaused(plan, id, paused))} />
+            <BigTree startArea={startArea} areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} onPause={(id, paused) => onPlan(setPathPaused(plan, id, paused))} />
           </>}
     </div>
   );

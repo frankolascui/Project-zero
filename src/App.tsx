@@ -69,6 +69,7 @@ export function App() {
   const [userId, setUserId] = useState<string | null>(null);
   const [data, setData] = useState<Data>({ notes: [], areas: [], plan: EMPTY_PLAN });
   const [view, setView] = useState<View>('hoy');
+  const [treeArea, setTreeArea] = useState<string | null>(null); // ámbito con el que se abre Caminos
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
@@ -410,6 +411,7 @@ export function App() {
 
   const go = (v: View) => {
     setView(v);
+    setTreeArea(null);
     setAreaFilter(null);
     setDraft(null);
     if (v === 'hoy') {
@@ -521,7 +523,7 @@ export function App() {
           </div>
         </div>
       )}
-      <RankUp plan={data.plan} areas={data.areas} />
+      <RankUp plan={data.plan} areas={data.areas} account={userId ?? 'local'} />
       <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
@@ -529,12 +531,12 @@ export function App() {
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} />
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} onRank={(id) => { go('arbol'); setTreeArea(id); }} />
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} nights={exNights ?? undefined} onChange={changePlan} /></>
         ) : view === 'arbol' ? (
-          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
+          <SkillTree startArea={treeArea} areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'rutina' ? (
           <RoutineView plan={data.plan} onPlan={changePlan} />

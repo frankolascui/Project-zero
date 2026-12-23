@@ -19,6 +19,7 @@ interface Props {
   onPractice: (stepId: string, day: string) => void;
   onAddPath: (areaId: string | null) => void;
   onOpenArea: (areaId: string) => void;
+  startArea: string | null;
   onPause: (goalId: string, paused: boolean) => void;
 }
 
@@ -45,13 +46,13 @@ const wedge = (a1: number, a2: number, r1: number, r2: number) => {
 };
 const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
 
-export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath, onOpenArea, onPause }: Props) {
+export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath, onOpenArea, onPause, startArea }: Props) {
   const [sel, setSel] = useState<{ goalId: string; stepId: string } | null>(null);
   const today = dayKey(Date.now());
   const activeList = activePaths(plan, practices, today);
   const all = layoutTree(areas, plan);
   const startZone = all.zones.find((z) => z.paths.some((p) => p.goal.id === activeList[0]?.goal.id)) ?? all.zones.find((z) => z.paths.length) ?? all.zones[0];
-  const [areaKey, setAreaKey] = useState<string | null>(null);
+  const [areaKey, setAreaKey] = useState<string | null>(startArea);
   const curKey = all.zones.some((z) => z.key === areaKey) ? areaKey! : startZone?.key;
   const layout = layoutTree(areas, plan, curKey);
   const zone = layout.zones[0] as TreeZone | undefined;

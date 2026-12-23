@@ -17,7 +17,7 @@ type Go = (v: 'arbol' | 'revision') => void;
 interface Props {
   plan: Plan; areas: Area[]; today: string; journal: Note | null;
   practices: Practice[]; onToggleDone: (p: Practice) => void; excelsior: ExcelsiorDay | null;
-  onPlan: (p: Plan) => void; onNote: (n: Note) => void; onDeleteNote: (n: Note) => void; go: Go;
+  onPlan: (p: Plan) => void; onNote: (n: Note) => void; onDeleteNote: (n: Note) => void; go: Go; onRank: (areaId: string) => void;
 }
 
 function useNow() {
@@ -29,7 +29,7 @@ function useNow() {
 const greeting = (h: number) => (h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches');
 const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').toUpperCase();
 
-export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, excelsior, onPlan, onNote, onDeleteNote, go }: Props) {
+export function Dashboard({ plan, areas, today, journal, practices, onToggleDone, excelsior, onPlan, onNote, onDeleteNote, go, onRank }: Props) {
   const now = useNow();
   const [purpose, setPurpose] = useState(plan.purpose ?? '');
   const list = practicesOn(practices, today);
@@ -92,7 +92,7 @@ export function Dashboard({ plan, areas, today, journal, practices, onToggleDone
             </div>
           )}
 
-          <RanksCard plan={plan} areas={areas} onOpen={() => go('arbol')} />
+          <RanksCard plan={plan} areas={areas} onOpen={onRank} />
 
           <ExcelsiorToday day={excelsior} />
 
