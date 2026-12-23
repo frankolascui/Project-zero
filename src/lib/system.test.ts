@@ -64,6 +64,38 @@ describe('sistema Straight Seven', () => {
     expect(pathSteps(r.plan, plan.goals[0].id).map((s) => [s.id, s.drill, s.rank])).toEqual(plan.steps.map((s, i) => [s.id, 'mi práctica', 5 + i]));
   });
 
+  it('un camino borrado no vuelve y uno renombrado no se duplica al cambiar el archivo', () => {
+    let p = applySystem(EMPTY_PLAN, file(), areas, 100).plan;
+    const [a, b] = p.goals;
+    p = { ...p, goals: [{ ...b, title: 'Comer bien' }], steps: p.steps.filter((s) => s.goalId !== a.id) };
+    const r = applySystem(p, file({ nota: 'otra versión' }), areas, 900);
+    expect(r.added).toEqual([]);
+    expect(r.plan.goals.map((g) => g.title)).toEqual(['Comer bien']);
+  });
+
+  it('en un camino que ya entró: activa si cambia el archivo, respeta tu pausa y añade los pasos nuevos', () => {
+    let p = applySystem(EMPTY_PLAN, file(), areas, 100).plan;
+    p = setPathPaused(finish(p, 'Sueño', 3, 200), p.goals[0].id, true);
+    const paths = [
+      { skill: 'Sueño', area: 'salud', steps: [step('A', 5), step('Nuevo', 7), step('B', 6), step('C', 7)] },
+      { skill: 'Comida', area: 'salud', activo: true, steps: [step('D'), step('E', 5), step('F', 7)] },
+    ];
+    const r = applySystem(p, file({ paths, fecha: '2027-01-01' }), areas, 900);
+    expect(r.plan.goals.map((g) => g.status)).toEqual(['activa', 'activa']); // Sueño estaba cumplido y gana un paso
+    expect(pathSteps(r.plan, p.goals[0].id).map((s) => [s.title, s.done, s.rank])).toEqual([['A', true, 5], ['B', true, 6], ['C', true, 7], ['Nuevo', false, 7]]);
+    // Tu pausa se respeta si el archivo no cambia «activo»
+    const mine = setPathPaused(r.plan, r.plan.goals[1].id, true);
+    expect(applySystem(mine, file({ paths, x: 1 }), areas, 950).plan.goals[1].status).toBe('pausada');
+  });
+
+  it('una fecha general nueva no borra lo ganado; un camino tuyo sin ámbito lo recibe', () => {
+    let p = applySystem(EMPTY_PLAN, file(), areas, 100).plan;
+    p = finish(finish(p, 'Sueño', 2, 200), 'Comida', 2, 200);
+    expect(rankOf(applySystem(p, file({ fecha: '2027-02-02' }), areas, 900).plan, areas, 'salud')!.rank).toBe(6);
+    const own = createPath(EMPTY_PLAN, { title: 'Sueño', areaId: null, why: '', deadline: '', steps: ['A', 'B', 'C'].map((title) => ({ title, detail: '', check: '', drill: '' })) }, 1).plan;
+    expect(applySystem(own, file(), areas, 100).plan.goals[0].areaId).toBe('salud');
+  });
+
   it('avisa de lo que está mal sin tumbar lo demás', () => {
     const r = applySystem(EMPTY_PLAN, file({ rangos: [{ area: 'salud', rango: 3 }, { area: 'dinero', rango: 2 }, { area: 'fisica', rango: 4.5 }], paths: [{ skill: 'Corto', area: 'salud', steps: [step('x', 7)] }, { skill: 'Baja', area: 'salud', steps: [step('a', 6), step('b', 5), step('c', 5)] }] }), areas, 1);
     expect(r.ranked).toEqual(['Salud y biología']);

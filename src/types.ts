@@ -164,6 +164,10 @@ export interface Plan {
   ranks?: Record<string, RankInfo>;
   /** Huella del último straight-seven.json aplicado: cada versión se aplica una sola vez. */
   systemSeen?: string;
+  /** Caminos que ya entraron por ese archivo (por nombre en minúsculas): si los borras o renombras, no vuelven. */
+  systemPaths?: Record<string, SystemPath>;
+  /** Lo que estaba mal en el último archivo aplicado; se lo enseña al mentor en estado.json. */
+  systemWarnings?: string[];
   /** Tu rutina de gym (tabla editable). Vive en el plan, así viaja con la nube. */
   routine?: RoutineRow[];
 }
@@ -179,6 +183,9 @@ export interface RankInfo {
   seven: string;
   why: string; missing: string;
 }
+
+/** Lo último que dijo el archivo del mentor de un camino: solo se aplica lo que cambie desde entonces. */
+export interface SystemPath { goalId: string; active: boolean; steps: string[] }
 
 /** Una fila de la rutina: todo es texto libre, como en una hoja de cálculo. */
 export interface RoutineRow {

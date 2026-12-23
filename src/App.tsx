@@ -74,6 +74,7 @@ export function App() {
   const [kindFilter, setKindFilter] = useState<NoteFilter>(null);
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
   const [systemMsg, setSystemMsg] = useState('');
+  const [systemErr, setSystemErr] = useState('');
   const [practices, setPractices] = useState<Practice[]>([]);
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
   /** Partida de Excelsior de esta cuenta, tal cual (solo lectura, solo en memoria). */
@@ -313,19 +314,24 @@ export function App() {
       try {
         const r = applySystem(plan, text, areas, Date.now());
         changePlan(r.plan);
+        setSystemErr('');
         setSystemMsg(`Tu mentor actualizó el sistema: ${r.ranked.length} rangos y ${r.added.length} caminos nuevos.${r.warnings.length ? ` Avisos: ${r.warnings.join(' ')}` : ''}`);
-      } catch (e) { badSystem.current = hash; setSystemMsg((e as Error).message); }
+      } catch (e) { badSystem.current = hash; setSystemErr((e as Error).message); setSystemMsg((e as Error).message); }
     };
+    // Al volver, se deja que antes llegue el plan de otro dispositivo. Si aun así chocan y manda el otro, cambia
+    // `systemSeen` y este efecto vuelve a aplicar el archivo sobre el plan bueno.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = () => { clearTimeout(t); t = setTimeout(read, 1200); };
     read();
-    window.addEventListener('focus', read);
-    return () => window.removeEventListener('focus', read);
-  }, [boot, store, changePlan]);
+    window.addEventListener('focus', onFocus);
+    return () => { clearTimeout(t); window.removeEventListener('focus', onFocus); };
+  }, [boot, store, changePlan, data.plan.systemSeen]);
   // …y el estado (rangos, pasos superados, prácticas) vuelve a la carpeta para que el mentor lo lea.
   useEffect(() => {
     if (boot !== 'ready' || !isFolder(store) || !loadedOk.current) return;
-    const t = setTimeout(() => { store.writeState(systemState(data.plan, data.areas, practices, dayKey(Date.now()), checkSystem(data.plan, data.areas))).catch(() => {}); }, 1000);
+    const t = setTimeout(() => { store.writeState(systemState(data.plan, data.areas, practices, dayKey(Date.now()), [...(systemErr ? [systemErr] : []), ...(data.plan.systemWarnings ?? []), ...checkSystem(data.plan, data.areas)])).catch(() => {}); }, 1000);
     return () => clearTimeout(t);
-  }, [boot, store, data.plan, data.areas, practices]);
+  }, [boot, store, data.plan, data.areas, practices, systemErr]);
 
   // Informe semanal: se genera al abrir tras cerrar la semana (con los datos de Excelsior ya leídos).
   useReportAuto({ plan: data.plan, areas: data.areas, notes: data.notes, practices, excelsior: exState, nights: exNights ?? undefined, ready: boot === 'ready' && (!userId || (exState !== null && exNights !== null)), onPlan: (p) => changePlan(p) });
