@@ -153,4 +153,21 @@ describe('almacén carpeta: guardados seguidos', () => {
     expect([...a, ...b]).toEqual([]);
     expect(root.file('Rápida.md')!.text).toContain('3');
   });
+
+  it('sistema: lee straight-seven.json, escribe estado.json solo si existe Sistema y ninguno es nota', async () => {
+    const root = new FakeDir('Vault');
+    const fs = folderStore(root, base());
+    await fs.load();
+    expect(await fs.readSystem()).toBeNull();
+    await fs.writeState('{}');
+    expect(root.entries.size).toBe(0);
+    root.put('Sistema/straight-seven.json', '{"rangos":[]}');
+    expect(await fs.readSystem()).toBe('{"rangos":[]}');
+    await fs.writeState('{"dia":1}');
+    const f = root.file('Sistema/estado.json')!, t = f.mtime;
+    expect(f.text).toBe('{"dia":1}');
+    await fs.writeState('{"dia":1}');
+    expect(f.mtime).toBe(t);
+    expect((await fs.load()).notes).toEqual([]);
+  });
 });

@@ -62,6 +62,8 @@ export interface Step {
   detail?: string; check?: string; drill?: string; doneAt?: number;
   /** XP que da en Excelsior practicar este paso. Sin valor = 15. La IA puede proponer otro al crear el camino. */
   xp?: number;
+  /** Rango del ámbito (1–10) al que llegas al superarlo. Lo pone el sistema Straight Seven. */
+  rank?: number;
   /** Notas que escribiste sobre este paso (ids). Salen en la lección del paso y en el grafo. */
   notes?: string[];
 }
@@ -158,9 +160,32 @@ export interface Plan {
   pathsMigrated?: number;
   /** Informes semanales ya generados (Markdown), los últimos 12. Copia en la nube del archivo que descargas. */
   reports?: WeeklyReport[];
+  /** Rangos por ámbito (id del ámbito de primer nivel). */
+  ranks?: Record<string, RankInfo>;
+  /** Huella del último straight-seven.json aplicado: cada versión se aplica una sola vez. */
+  systemSeen?: string;
+  /** Caminos que ya entraron por ese archivo (por nombre en minúsculas): si los borras o renombras, no vuelven. */
+  systemPaths?: Record<string, SystemPath>;
+  /** Lo que estaba mal en el último archivo aplicado; se lo enseña al mentor en estado.json. */
+  systemWarnings?: string[];
   /** Tu rutina de gym (tabla editable). Vive en el plan, así viaja con la nube. */
   routine?: RoutineRow[];
 }
+
+/** Rango de un ámbito, medido por el mentor en la entrevista o en una revisión (ver lib/system.ts). */
+export interface RankInfo {
+  rank: number;
+  /** El primero que tuviste: tu punto de partida. */
+  start: number;
+  /** Cuándo se aplicó en la app (ms) y el día de la medición que escribió el mentor. */
+  at: number; date: string;
+  /** Qué es un 7 para ti en este ámbito, en hechos. */
+  seven: string;
+  why: string; missing: string;
+}
+
+/** Lo último que dijo el archivo del mentor de un camino: solo se aplica lo que cambie desde entonces. */
+export interface SystemPath { goalId: string; active: boolean; steps: string[] }
 
 /** Una fila de la rutina: todo es texto libre, como en una hoja de cálculo. */
 export interface RoutineRow {

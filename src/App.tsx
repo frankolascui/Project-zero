@@ -11,6 +11,7 @@ import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practi
 import { migrateToPaths } from './lib/migrate';
 import { AREAS_VERSION, upgradeAreas } from './lib/areas';
 import { importPaths } from './lib/paths';
+import { applySystem, checkSystem, isSystem, systemHash, systemState } from './lib/system';
 import { download } from './ui/download';
 import { excelsiorDay } from './lib/excelsior';
 import { DayCloseBox } from './ui/ExcelsiorBits';
@@ -29,6 +30,7 @@ import { NotesView, type NoteFilter } from './ui/NotesView';
 import { QuickCapture } from './ui/QuickCapture';
 import { useReportAuto } from './ui/ReportCard';
 import { SkillTree } from './ui/SkillTree';
+import { RankUp } from './ui/Ranks';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 import { folderStore, type DirLike, type FolderStore } from './store/folder';
@@ -68,17 +70,22 @@ export function App() {
   const [userId, setUserId] = useState<string | null>(null);
   const [data, setData] = useState<Data>({ notes: [], areas: [], plan: EMPTY_PLAN });
   const [view, setView] = useState<View>('hoy');
+  const [treeArea, setTreeArea] = useState<string | null>(null); // ámbito con el que se abre Caminos
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
   const [kindFilter, setKindFilter] = useState<NoteFilter>(null);
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
+  const [systemMsg, setSystemMsg] = useState('');
+  const [systemErr, setSystemErr] = useState('');
   const [practices, setPractices] = useState<Practice[]>([]);
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
   /** Partida de Excelsior de esta cuenta, tal cual (solo lectura, solo en memoria). */
   const [exState, setExState] = useState<unknown>(null);
   const [exNights, setExNights] = useState<unknown[] | null>(null);
   const exRead = useRef(0);
+  /** La partida se leyó bien: sin esto no se escribe nada automático sobre un plan vacío por error. */
+  const loadedOk = useRef(false);
   const pending = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -115,6 +122,7 @@ export function App() {
         (upAreas ? s.saveAreas(loaded.areas) : Promise.resolve()).then(() => s.savePlan(loaded.plan)).catch(() => { /* se reintenta en el próximo guardado */ });
       }
       setData(loaded);
+      loadedOk.current = true;
       setStore(s);
       setBoot('ready');
       loadPractices(s);
@@ -295,6 +303,39 @@ export function App() {
     planTimer.current = setTimeout(savePlanNow, 400);
   }, [savePlanNow]);
 
+  // Sistema Straight Seven: lo que escribe el mentor en la carpeta entra solo al abrir o al volver a la ventana…
+  const latest = useRef(data);
+  latest.current = data;
+  const badSystem = useRef('');
+  useEffect(() => {
+    if (boot !== 'ready' || !isFolder(store) || !loadedOk.current) return;
+    const read = async () => {
+      const text = await store.readSystem().catch(() => null);
+      if (!text) return;
+      const { plan, areas } = latest.current, hash = systemHash(text);
+      if (plan.systemSeen === hash || badSystem.current === hash) return;
+      try {
+        const r = applySystem(plan, text, areas, Date.now());
+        changePlan(r.plan);
+        setSystemErr('');
+        setSystemMsg(`Tu mentor actualizó el sistema: ${r.ranked.length} rangos y ${r.added.length} caminos nuevos.${r.warnings.length ? ` Avisos: ${r.warnings.join(' ')}` : ''}`);
+      } catch (e) { badSystem.current = hash; setSystemErr((e as Error).message); setSystemMsg((e as Error).message); }
+    };
+    // Al volver, se deja que antes llegue el plan de otro dispositivo. Si aun así chocan y manda el otro, cambia
+    // `systemSeen` y este efecto vuelve a aplicar el archivo sobre el plan bueno.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = () => { clearTimeout(t); t = setTimeout(read, 1200); };
+    read();
+    window.addEventListener('focus', onFocus);
+    return () => { clearTimeout(t); window.removeEventListener('focus', onFocus); };
+  }, [boot, store, changePlan, data.plan.systemSeen]);
+  // …y el estado (rangos, pasos superados, prácticas) vuelve a la carpeta para que el mentor lo lea.
+  useEffect(() => {
+    if (boot !== 'ready' || !isFolder(store) || !loadedOk.current) return;
+    const t = setTimeout(() => { store.writeState(systemState(data.plan, data.areas, practices, dayKey(Date.now()), [...(systemErr ? [systemErr] : []), ...(data.plan.systemWarnings ?? []), ...checkSystem(data.plan, data.areas)])).catch(() => {}); }, 1000);
+    return () => clearTimeout(t);
+  }, [boot, store, data.plan, data.areas, practices, systemErr]);
+
   // Informe semanal: se genera al abrir tras cerrar la semana (con los datos de Excelsior ya leídos).
   useReportAuto({ plan: data.plan, areas: data.areas, notes: data.notes, practices, excelsior: exState, nights: exNights ?? undefined, ready: boot === 'ready' && (!userId || (exState !== null && exNights !== null)), onPlan: (p) => changePlan(p) });
 
@@ -371,6 +412,7 @@ export function App() {
 
   const go = (v: View) => {
     setView(v);
+    setTreeArea(null);
     setAreaFilter(null);
     setDraft(null);
     if (v === 'hoy') {
@@ -492,18 +534,20 @@ export function App() {
         <QuickCapture onClose={() => setCapturing(false)}
           onSave={(text) => changeNote(newNote('idea', Date.now(), { folder: 'Bandeja', title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` }))} />
       )}
+      <RankUp plan={data.plan} areas={data.areas} account={userId ?? 'local'} />
       <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
+        {systemMsg && <p className="notice" role="status">{systemMsg} <button type="button" className="link" onClick={() => setSystemMsg('')}>Cerrar</button></p>}
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} cloud={!!userId} />
+            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} cloud={!!userId} onRank={(id) => { go('arbol'); setTreeArea(id); }} />
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} nights={exNights ?? undefined} onChange={changePlan} /></>
         ) : view === 'arbol' ? (
-          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
+          <SkillTree startArea={treeArea} areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'rutina' ? (
           <RoutineView plan={data.plan} onPlan={changePlan} />
@@ -514,7 +558,9 @@ export function App() {
             folder={{ supported: vaultSupported(), name: isFolder(store) ? store.folderName || 'tu carpeta' : null, cloud: !!userId, mirror: !!localStorage.getItem(MIRROR_FLAG), onConnect: connectFolder, onDisconnect: disconnectFolder, onMirror: setMirror }}
             onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...data.notes]); }}
             onConvertLinks={() => convertLinks(data.notes)}
-            onImportPaths={(text) => { const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}
+            onImportPaths={(text) => {
+              if (isSystem(text)) { const s = applySystem(data.plan, text, data.areas, Date.now()); changePlan(s.plan); return s; }
+              const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}
             onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
           <NotesView title={areaFilter ? 'Notas del ámbito' : 'Notas'} kindTabs={areaFilter ? undefined : { value: kindFilter, onChange: (k) => { setKindFilter(k); setSelectedId(null); setDraft(null); } }} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
