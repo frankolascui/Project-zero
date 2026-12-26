@@ -3,7 +3,8 @@
 // Solo en Chrome/Edge de escritorio (File System Access). Nada se borra de verdad: borrar mueve a «.papelera».
 import type { Data, Note } from '../types';
 import type { Store } from './types';
-import { fileToNote, isNotePath, noteToFile, notePath, TRASH } from '../lib/mdfile';
+import { fileToNote, isLossless, isNotePath, noteToFile, notePath, rewriteFile, TRASH } from '../lib/mdfile';
+import { noteBody } from '../lib/markdown';
 import { resolveWikiLinks, titleIndex } from '../lib/links';
 
 /** Lo mínimo de la API de carpetas que se usa (así se puede probar con una carpeta falsa). */
@@ -22,7 +23,11 @@ export interface FileLike {
 }
 const isDir = (h: DirLike | FileLike): h is DirLike => (h as { kind?: string }).kind === 'directory';
 
-interface Entry { path: string; mtime: number; title: string; folder: string; day?: string }
+interface Entry { path: string; mtime: number; title: string; folder: string; day?: string;
+  /** El texto tal como lo dio el archivo: si sigue igual, al guardar no se reescribe el cuerpo. */
+  html: string;
+  /** Lo escribió Obsidian u otro programa y la app aún no lo ha cambiado. */
+  foreign?: boolean }
 
 export interface FolderChanges { changed: Note[]; removed: string[] }
 export type FolderStore = Store & {
@@ -79,6 +84,8 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
   const low = (p: string) => p.toLowerCase();
   let dirs = new Set<string>();
   let notes: Note[] = [];
+  /** Archivos borrados en esta visita: «Deshacer» los devuelve letra por letra. */
+  const gone = new Map<string, { text: string; html: string; foreign?: boolean }>();
 
   // Una sola operación de disco a la vez: dos guardados seguidos de la misma nota no se confunden con un cambio de fuera.
   let queue: Promise<unknown> = Promise.resolve();
@@ -130,14 +137,19 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
   }
 
   /** Mueve un archivo a .papelera/ (copia y borra: la API no tiene «mover» en todos los navegadores). */
-  async function toTrash(path: string) {
+  async function toTrash(path: string): Promise<string | null> {
     const fh = await fileAt(path);
-    if (!fh) return;
+    if (!fh) return null;
     const text = await (await fh.getFile()).text();
+    await copyToTrash(path, text);
+    await removeFile(path);
+    return text;
+  }
+
+  async function copyToTrash(path: string, text: string, mark = '') {
     const [folder, name] = split(path);
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    await writeFile(`${TRASH}/${folder ? `${folder}/` : ''}${name.replace(/\.md$/i, '')} ${stamp}.md`, text);
-    await removeFile(path);
+    await writeFile(`${TRASH}/${folder ? `${folder}/` : ''}${name.replace(/\.md$/i, '')}${mark} ${stamp}.md`, text);
   }
 
   async function writeNote(n: Note, all: Note[]): Promise<void> {
@@ -152,10 +164,22 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
     while (low(path) !== own && await fileAt(path)) { taken.add(path); path = next(); }
     // Si solo cambian las mayúsculas es el mismo archivo: se escribe en él, no se «mueve» (se borraría).
     if (e && low(path) === own) path = e.path;
-    const mtime = await writeFile(path, noteToFile(n, all, path));
+    const back = e ? undefined : gone.get(n.id);
+    const old = e ? await (await fileAt(e.path))?.getFile().then((f) => f.text()) : back?.text;
+    const from = e ?? back;
+    let text = noteToFile(n, all, path), foreign = false;
+    if (old !== undefined && from) {
+      const same = n.html === from.html || noteBody(n, all) === noteBody({ ...n, html: from.html }, all);
+      foreign = same && !!from.foreign;
+      // Primera edición de un archivo con cosas que la app no sabe escribir: el original queda en .papelera.
+      if (!same && from.foreign && !isLossless(old, from.html, n, all)) await copyToTrash(e?.path ?? path, old, ' (antes de editar)');
+      text = rewriteFile(old, n, all, path, same);
+    }
+    const mtime = await writeFile(path, text);
+    gone.delete(n.id);
     if (e && e.path !== path) await removeFile(e.path);
     for (let d = split(path)[0]; d; d = split(d)[0]) dirs.add(d);
-    track(n.id, { path, mtime, title: n.title, folder: n.folder, day: n.day });
+    track(n.id, { path, mtime, title: n.title, folder: n.folder, day: n.day, html: n.html, foreign });
   }
 
   /** Borra carpetas vacías de dentro afuera. Devuelve si quedó vacía. */
@@ -188,8 +212,8 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
     async load(): Promise<Data> {
       const [rest, files] = await Promise.all([base.load(), readAll()]);
       byId.clear(); paths.clear();
-      for (const r of files) track(r.note.id, { path: r.path, mtime: r.mtime, title: r.note.title, folder: r.note.folder, day: r.note.day });
       notes = linkUp(files.map((r) => r.note));
+      files.forEach((r, i) => track(r.note.id, { path: r.path, mtime: r.mtime, title: r.note.title, folder: r.note.folder, day: r.note.day, html: notes[i].html, foreign: true }));
       return { ...rest, notes };
     },
     saveNotes: (changed) => serial(async () => {
@@ -205,8 +229,8 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
           const f = fh ? await fh.getFile() : null;
           if (f && f.lastModified > e.mtime) {
             const theirs = { ...fileToNote(e.path, await f.text(), f.lastModified), id: n.id };
-            e.mtime = f.lastModified;
             const fixed = linkUp([...notes.filter((x) => x.id !== n.id), theirs]).find((x) => x.id === n.id) ?? theirs;
+            Object.assign(e, { mtime: f.lastModified, title: fixed.title, day: fixed.day, html: fixed.html, foreign: true });
             notes = notes.map((x) => (x.id === n.id ? fixed : x));
             newer.push(fixed);
             continue;
@@ -220,7 +244,7 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
     deleteNote: (id) => serial(async () => {
       const e = byId.get(id);
       notes = notes.filter((n) => n.id !== id);
-      if (e) { await toTrash(e.path); paths.delete(low(e.path)); byId.delete(id); }
+      if (e) { const text = await toTrash(e.path); if (text !== null) gone.set(id, { text, html: e.html, foreign: e.foreign }); paths.delete(low(e.path)); byId.delete(id); }
       if (mirror) await base.deleteNote(id).catch(() => {});
     }),
     rescan: () => serial(async () => {
@@ -231,7 +255,7 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
         seenIds.add(r.note.id);
         const e = byId.get(r.note.id);
         if (e && e.path === r.path && e.mtime === r.mtime) continue;
-        track(r.note.id, { path: r.path, mtime: r.mtime, title: r.note.title, folder: r.note.folder, day: r.note.day });
+        track(r.note.id, { path: r.path, mtime: r.mtime, title: r.note.title, folder: r.note.folder, day: r.note.day, html: r.note.html, foreign: true });
         changed.push(r.note);
       }
       const removed = [...byId.keys()].filter((id) => !seenIds.has(id));
@@ -242,6 +266,7 @@ export function folderStore(root: DirLike, base: Store, mirror = false): FolderS
       for (const n of changed) map.set(n.id, n);
       notes = linkUp([...map.values()]);
       const ids = new Set(changed.map((n) => n.id));
+      for (const n of notes) if (ids.has(n.id)) byId.get(n.id)!.html = n.html;
       return { changed: notes.filter((n) => ids.has(n.id)), removed };
     }),
     adopt: (incoming) => serial(async () => {

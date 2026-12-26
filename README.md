@@ -19,6 +19,7 @@ Lema: **de metas a acciones prácticas del día**. Una meta a un año se descomp
 - Las carpetas vacías se guardan en `Plan.folders`; con carpeta en el PC, son las del disco.
 - Lo borrado va a la **Papelera** (`.papelera/`), con «Deshacer» al momento. Con carpeta en el PC, se recupera desde el disco.
 - Mover una nota dentro de una carpeta con nombre de ámbito le añade ese ámbito.
+- Mover, renombrar o borrar no reescribe el texto de un archivo de Obsidian: sus tablas, propiedades y adjuntos quedan igual. Si editas uno con algo que la app no sabe escribir, el original se guarda antes en `.papelera`.
 - Al mover o borrar una carpeta del PC solo se tocan sus notas `.md`; otros archivos se quedan donde estaban.
 
 ## Sistema Straight Seven
@@ -42,7 +43,7 @@ npm run build   # dist/ para Netlify
 2. El acceso es igual que en Excelsior (email + código), así que no hace falta tocar Authentication.
 
 ### Publicación
-Cada push a `main` pasa tests, compila y publica en GitHub Pages (`.github/workflows/pages.yml`) y también despliega en Netlify (`netlify.toml`), que gasta créditos.
+Cada push a `main` pasa tests, compila y publica en https://frankolascui.github.io/project-zero/ (`.github/workflows/pages.yml`). Netlify está en pausa (`ignore` en `netlify.toml`) para no gastar créditos.
 
 ## Estructura
 - `src/types.ts` modelo de datos · `src/lib/` reglas puras con tests (notas, skill tree, Obsidian, Markdown)

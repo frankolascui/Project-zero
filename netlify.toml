@@ -1,6 +1,7 @@
-# Netlify activo (2026-12-20, pedido por Nicolas): cada push a main despliega.
-# La vista previa sigue también en GitHub Pages (.github/workflows/pages.yml).
-# Para pausar Netlify otra vez, añade `ignore = "exit 0"` dentro de [build].
+# Netlify en pausa (2026-12-26, pedido por Nicolas): no gasta créditos con cada push ni con cada PR.
+# La web se publica en GitHub Pages (.github/workflows/pages.yml).
+# Para reactivar Netlify, quita la línea `ignore`.
 [build]
   command = "npm run build"
   publish = "dist"
+  ignore = "exit 0"

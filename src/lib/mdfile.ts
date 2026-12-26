@@ -54,6 +54,29 @@ export function noteToFile(n: Note, notes: Note[] = [], path = ''): string {
   return `${fm.join('\n')}${noteBody(n, notes)}`;
 }
 
+const OWN = new Set(['id', 'tipo', 'dia', 'titulo', 'tags', 'tag', 'ambitos', 'creada', 'editada']);
+const splitRaw = (text: string) => { const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text); return { head: m ? m[1].split(/\r?\n/) : [], body: m ? text.slice(m[0].length) : text }; };
+
+/**
+ * Reescribe un archivo que ya existía sin perder lo que la app no entiende: las propiedades de Obsidian (aliases, cssclasses…)
+ * siempre se quedan, y con `keepBody` (el texto no cambió: solo carpeta, título o etiquetas) el cuerpo queda letra por letra.
+ */
+export function rewriteFile(old: string, n: Note, notes: Note[], path: string, keepBody: boolean): string {
+  const { head, body } = splitRaw(old), extra: string[] = [];
+  let mine = false;
+  for (const line of head) {
+    const key = /^([^\s:#-][^:]*):/.exec(line)?.[1].trim();
+    if (key) mine = OWN.has(key);
+    if (!mine) extra.push(line);
+  }
+  const next = splitRaw(noteToFile(n, notes, path));
+  return ['---', ...next.head, ...extra, '---', ''].join('\n') + (keepBody ? body : next.body);
+}
+
+const norm = (md: string) => md.replace(/\r/g, '').replace(/^(\s*)[*+] /gm, '$1- ').replace(/[ \t]+$/gm, '').replace(/\n{2,}/g, '\n').trim();
+/** ¿La app sabe volver a escribir este archivo igual? Si no, al editarlo se guarda antes el original. */
+export const isLossless = (old: string, html: string, n: Note, notes: Note[]) => norm(splitRaw(old).body) === norm(noteBody({ ...n, html }, notes));
+
 const arr = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : v.split(/[,\s]+/)).map((t) => t.replace(/^#/, '').trim()).filter(Boolean);
 const time = (v: unknown, fallback: number) => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) ? t : fallback; };
 const unjson = (v: string) => { try { return v.startsWith('"') ? String(JSON.parse(v)) : v; } catch { return v; } };

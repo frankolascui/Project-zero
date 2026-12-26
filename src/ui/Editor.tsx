@@ -8,6 +8,8 @@ import { TaskItem } from '@tiptap/extension-task-item';
 import type { Area, Note } from '../types';
 import { parseTags } from '../lib/notes';
 import { placeOf } from '../lib/folders';
+import { TableKit } from '@tiptap/extension-table';
+import { Image } from '@tiptap/extension-image';
 import { Icon } from './Icon';
 import { Menu, under, type MenuAt } from './Menu';
 import { areaPath, flatten } from '../lib/areas';
@@ -84,6 +86,9 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
       closeWiki,
       TaskList,
+      // Sin botones propios, pero hay que conocerlas: lo que el editor no conoce lo borraría al escribir.
+      TableKit.configure({ table: { resizable: false } }),
+      Image.configure({ inline: true, allowBase64: true }),
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder: note.kind === 'diario' ? '¿Qué ha pasado hoy? ¿Qué piensas, qué sientes, qué has aprendido?' : 'Escribe…' }),
     ],

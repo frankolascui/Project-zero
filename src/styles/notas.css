@@ -147,3 +147,10 @@ textarea.doc-title { min-height: 0; max-height: none; overflow: hidden; resize: 
   .tag button { min-height: 32px; }
   .graph-page { padding: 12px 12px calc(var(--nav-h) + 8px); }
 }
+
+/* Tablas que vienen de Obsidian */
+.tiptap .tableWrapper { overflow-x: auto; margin: 0 0 .7em; }
+.tiptap table { border-collapse: collapse; font-size: 14px; }
+.tiptap th, .tiptap td { border: 1px solid var(--line-2); padding: 6px 10px; text-align: left; vertical-align: top; }
+.tiptap th { background: var(--panel-2); font-weight: 600; }
+.tiptap th p, .tiptap td p { margin: 0; }

@@ -532,7 +532,10 @@ export function App() {
     for (const n of gone) await store?.deleteNote(n.id).catch((e) => setStatus((e as Error).message));
   };
 
+  /** Pulsar un apartado vuelve a su pantalla principal, también si ya estabas dentro. */
+  const [visit, setVisit] = useState(0);
   const go = (v: View) => {
+    setVisit((n) => n + 1);
     setView(v);
     setTreeArea(null);
     setAreaFilter(null);
@@ -688,7 +691,7 @@ export function App() {
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} nights={exNights ?? undefined} onChange={changePlan} /></>
         ) : view === 'arbol' ? (
-          <SkillTree startArea={treeArea} areas={data.areas} notes={live} plan={data.plan} onPlan={changePlan}
+          <SkillTree key={visit} startArea={treeArea} areas={data.areas} notes={live} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'rutina' ? (
           <RoutineView plan={data.plan} onPlan={changePlan} />

@@ -26,6 +26,26 @@ td.addRule('taskItem', {
 });
 td.addRule('taskCheckbox', { filter: (node) => node.nodeName === 'LABEL' && !!(node as HTMLElement).closest?.('li[data-type="taskItem"]'), replacement: () => '' });
 
+// Tablas de Markdown (el conversor no las trae): sin esto, una tabla acaba en párrafos sueltos.
+td.addRule('cell', { filter: ['th', 'td'], replacement: (c) => ` ${c.trim().replace(/\s*\n\s*/g, '<br>').replace(/(?<!\\)\|/g, '\\|')} |` });
+td.addRule('tr', {
+  filter: 'tr',
+  replacement: (c, node) => {
+    const row = node as HTMLTableRowElement, first = row.closest('table')?.querySelector('tr') === row;
+    return `\n|${c}${first ? `\n|${' --- |'.repeat(row.children.length)}` : ''}`;
+  },
+});
+td.addRule('tableParts', { filter: ['thead', 'tbody', 'tfoot'], replacement: (c) => c });
+td.addRule('table', { filter: 'table', replacement: (c) => `\n\n${c.replace(/^\n+/, '')}\n\n` });
+
+// Lo que Obsidian entiende y el conversor escaparía: [[enlaces]], ![[adjuntos]], > [!avisos], ==resaltado== y $fórmulas$.
+const plain = td.escape.bind(td), raw = (s: string) => s.replace(/\\([\\`*_[\]#+\-.!~=>|])/g, '$1');
+td.escape = (text) => plain(text)
+  .replace(/!?\\\[\\\[.+?\\\]\\\]/g, raw)
+  .replace(/^(\s*)\\\[(![\w-]+)\\\]/, '$1[$2]')
+  .replace(/^\\==/, '==')
+  .replace(/\$(?=\S)[^$\n]*\S\$/g, raw);
+
 /** Cuerpo en Markdown de una nota (sin cabecera). */
 export function noteBody(n: Note, notes: Note[] = []): string {
   const byId = new Map(notes.map((x) => [x.id, x.title]));
