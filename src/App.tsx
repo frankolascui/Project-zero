@@ -1,5 +1,5 @@
 // SSS: segundo cerebro. Diario, notas, ideas y skill tree; datos en Supabase (cuenta de Excelsior) o en este navegador.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { onLayer, useBackClose } from './lib/back';
 import type { Data, Note, Plan, Practice } from './types';
 import type { Store } from './store/types';
@@ -11,6 +11,7 @@ import { isPlanned, practiceFor, practiceId, upsertPractice } from './lib/practi
 import { migrateToPaths } from './lib/migrate';
 import { AREAS_VERSION, upgradeAreas } from './lib/areas';
 import { importPaths } from './lib/paths';
+import { applySystem, checkSystem, isSystem, systemHash, systemState } from './lib/system';
 import { download } from './ui/download';
 import { excelsiorDay } from './lib/excelsior';
 import { DayCloseBox } from './ui/ExcelsiorBits';
@@ -25,25 +26,30 @@ import { Icon } from './ui/Icon';
 import { ReviewView } from './ui/Review';
 import { RoutineView } from './ui/RoutineView';
 import { snapshotFrom } from './lib/habits';
-import { NotesView, type NoteFilter } from './ui/NotesView';
+import { NotesView, type NewKind } from './ui/NotesView';
+import { freeName, type FolderOps } from './ui/FolderTree';
+import { Palette, type PaletteItem } from './ui/Palette';
+import { putBackNote, rebased, allFolders, folderName, INBOX, inTrash, joinPath, moveNote, nameOf, parentOf, placeOf, relocateFolder, restored, starterFolders, trashed, within } from './lib/folders';
 import { QuickCapture } from './ui/QuickCapture';
 import { useReportAuto } from './ui/ReportCard';
 import { SkillTree } from './ui/SkillTree';
+import { RankUp } from './ui/Ranks';
 import { ImportExport } from './ui/ImportExport';
 import { Login } from './ui/Login';
 import { folderStore, type DirLike, type FolderStore } from './store/folder';
 import { askVault, savedVault, vaultReady, vaultSupported, type VaultDir } from './lib/vault';
 import { FolderGate } from './ui/FolderCard';
 
-// Menú: Hoy, Caminos, Rutina, Notas y Grafo. La revisión se abre desde Hoy y Ajustes va abajo del menú.
+// Menú: Hoy, Notas, Caminos y Rutina. El grafo se abre desde Notas, la revisión desde Hoy y Ajustes va abajo del menú.
 type View = 'hoy' | 'arbol' | 'rutina' | 'revision' | 'notas' | 'grafo' | 'datos';
 const NAV: { id: View; label: string }[] = [
   { id: 'hoy', label: 'Hoy' },
+  { id: 'notas', label: 'Notas' },
   { id: 'arbol', label: 'Caminos' },
   { id: 'rutina', label: 'Rutina' },
-  { id: 'notas', label: 'Notas' },
-  { id: 'grafo', label: 'Grafo' },
 ];
+/** Apartado del menú al que pertenece cada pantalla. */
+const HOME: Partial<Record<View, View>> = { grafo: 'notas', revision: 'hoy' };
 const LOCAL_FLAG = 'sss:local';
 /** Modo carpeta en este navegador: las notas viven en la carpeta guardada en vault.ts. */
 export const FOLDER_FLAG = 'pz:folder';
@@ -68,17 +74,26 @@ export function App() {
   const [userId, setUserId] = useState<string | null>(null);
   const [data, setData] = useState<Data>({ notes: [], areas: [], plan: EMPTY_PLAN });
   const [view, setView] = useState<View>('hoy');
+  const [treeArea, setTreeArea] = useState<string | null>(null); // ámbito con el que se abre Caminos
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Note | null>(null); // nota nueva que aún no se ha guardado
   const [areaFilter, setAreaFilter] = useState<string | null>(null);
-  const [kindFilter, setKindFilter] = useState<NoteFilter>(null);
+  /** Carpetas que hay en el disco (solo con carpeta de PC). */
+  const [diskFolders, setDiskFolders] = useState<string[]>([]);
+  const [palette, setPalette] = useState<null | 'ir' | { note: string } | { folder: string }>(null);
+  /** Aviso breve con «Deshacer». */
+  const [notice, setNotice] = useState<{ text: string; undo?: () => void } | null>(null);
   const [status, setStatus] = useState<'ok' | 'saving' | string>('ok');
+  const [systemMsg, setSystemMsg] = useState('');
+  const [systemErr, setSystemErr] = useState('');
   const [practices, setPractices] = useState<Practice[]>([]);
   const [graphOpts, setGraphOpts] = useState<GraphOptions>(DEFAULT_GRAPH);
   /** Partida de Excelsior de esta cuenta, tal cual (solo lectura, solo en memoria). */
   const [exState, setExState] = useState<unknown>(null);
   const [exNights, setExNights] = useState<unknown[] | null>(null);
   const exRead = useRef(0);
+  /** La partida se leyó bien: sin esto no se escribe nada automático sobre un plan vacío por error. */
+  const loadedOk = useRef(false);
   const pending = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -115,6 +130,8 @@ export function App() {
         (upAreas ? s.saveAreas(loaded.areas) : Promise.resolve()).then(() => s.savePlan(loaded.plan)).catch(() => { /* se reintenta en el próximo guardado */ });
       }
       setData(loaded);
+      if (isFolder(s)) setDiskFolders(s.folders());
+      loadedOk.current = true;
       setStore(s);
       setBoot('ready');
       loadPractices(s);
@@ -159,7 +176,7 @@ export function App() {
     await flush();
     const fs = folderStore(dir as unknown as DirLike, makeBase.current(false), !!localStorage.getItem(MIRROR_FLAG));
     await fs.load();
-    const written = await fs.adopt(data.notes);
+    const written = await fs.adopt(data.notes.filter((n) => !inTrash(n)));
     localStorage.setItem(FOLDER_FLAG, '1');
     await start(fs, userId ?? undefined);
     return written;
@@ -174,14 +191,25 @@ export function App() {
     location.reload();
   };
 
+  /** Notas que solo cambiaron de sitio desde que se cargaron, con la fecha que tenían. */
+  const placedAt = useRef(new Map<string, number>());
   const flush = useCallback(async () => {
     if (!store || !pending.current.size) return;
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
-    const batch = [...pending.current.values()];
+    let batch = [...pending.current.values()];
     pending.current.clear();
     setStatus('saving');
     try {
+      const moved = batch.filter((n) => placedAt.current.has(n.id));
+      if (moved.length && store.freshNotes) {
+        const theirs = new Map((await store.freshNotes(moved.map((n) => n.id))).map((n) => [n.id, n]));
+        const merged = moved.flatMap((n) => { const t = theirs.get(n.id), r = t ? rebased(n, t, placedAt.current.get(n.id) ?? 0) : n; return r === n ? [] : [r]; });
+        batch = merged.reduce(upsertNote, batch);
+        const show = merged.filter((n) => !pending.current.has(n.id));
+        if (show.length) setData((d) => ({ ...d, notes: show.reduce(upsertNote, d.notes) }));
+      }
       const newer = await store.saveNotes(batch);
+      for (const n of moved) if (!pending.current.has(n.id)) placedAt.current.delete(n.id);
       if (newer.length) {
         // En la nube había una versión más nueva: manda esa y la tuya se conserva como copia aparte.
         const now = Date.now();
@@ -246,7 +274,9 @@ export function App() {
     const onFocus = async () => {
       if (!isFolder(store) || Date.now() - lastScan < 1500) return;
       lastScan = Date.now();
+      await flush(); // antes de releer: así un cambio de fuera se detecta como conflicto y no se pisa
       const { changed, removed } = await store.rescan().catch(() => ({ changed: [], removed: [] as string[] }));
+      setDiskFolders(store.folders());
       const mine = changed.filter((n) => !pending.current.has(n.id));
       if (!mine.length && !removed.length) return;
       setData((d) => ({ ...d, notes: mine.reduce(upsertNote, d.notes.filter((n) => !removed.includes(n.id))) }));
@@ -273,6 +303,7 @@ export function App() {
     setData((d) => ({ ...d, notes: upsertNote(d.notes, n) }));
     setDraft((cur) => (cur?.id === n.id ? null : cur));
     setSelectedId(n.id);
+    placedAt.current.delete(n.id);
     pending.current.set(n.id, n);
     setStatus('saving');
     if (timer.current) clearTimeout(timer.current);
@@ -287,6 +318,15 @@ export function App() {
     timer.current = setTimeout(flush, SAVE_DELAY);
   }, [flush]);
 
+  /** Como changeNotes, cuando solo cambia la carpeta. */
+  const placeNotes = (ns: Note[]) => {
+    for (const n of ns) {
+      const cur = latest.current.notes.find((x) => x.id === n.id);
+      if (cur && !pending.current.has(n.id) && !placedAt.current.has(n.id)) placedAt.current.set(n.id, cur.updatedAt);
+    }
+    changeNotes(ns);
+  };
+
   const changePlan = useCallback((plan: Plan) => {
     setData((d) => ({ ...d, plan }));
     latestPlan.current = plan;
@@ -295,8 +335,43 @@ export function App() {
     planTimer.current = setTimeout(savePlanNow, 400);
   }, [savePlanNow]);
 
+  // Sistema Straight Seven: lo que escribe el mentor en la carpeta entra solo al abrir o al volver a la ventana…
+  const latest = useRef(data);
+  latest.current = data;
+  const badSystem = useRef('');
+  useEffect(() => {
+    if (boot !== 'ready' || !isFolder(store) || !loadedOk.current) return;
+    const read = async () => {
+      const text = await store.readSystem().catch(() => null);
+      if (!text) return;
+      const { plan, areas } = latest.current, hash = systemHash(text);
+      if (plan.systemSeen === hash || badSystem.current === hash) return;
+      try {
+        const r = applySystem(plan, text, areas, Date.now());
+        changePlan(r.plan);
+        setSystemErr('');
+        setSystemMsg(`Tu mentor actualizó el sistema: ${r.ranked.length} rangos y ${r.added.length} caminos nuevos.${r.warnings.length ? ` Avisos: ${r.warnings.join(' ')}` : ''}`);
+      } catch (e) { badSystem.current = hash; setSystemErr((e as Error).message); setSystemMsg((e as Error).message); }
+    };
+    // Al volver, se deja que antes llegue el plan de otro dispositivo. Si aun así chocan y manda el otro, cambia
+    // `systemSeen` y este efecto vuelve a aplicar el archivo sobre el plan bueno.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onFocus = () => { clearTimeout(t); t = setTimeout(read, 1200); };
+    read();
+    window.addEventListener('focus', onFocus);
+    return () => { clearTimeout(t); window.removeEventListener('focus', onFocus); };
+  }, [boot, store, changePlan, data.plan.systemSeen]);
+  // …y el estado (rangos, pasos superados, prácticas) vuelve a la carpeta para que el mentor lo lea.
+  useEffect(() => {
+    if (boot !== 'ready' || !isFolder(store) || !loadedOk.current) return;
+    const t = setTimeout(() => { store.writeState(systemState(data.plan, data.areas, practices, dayKey(Date.now()), [...(systemErr ? [systemErr] : []), ...(data.plan.systemWarnings ?? []), ...checkSystem(data.plan, data.areas)])).catch(() => {}); }, 1000);
+    return () => clearTimeout(t);
+  }, [boot, store, data.plan, data.areas, practices, systemErr]);
+
+  /** Las notas que se ven: todas menos la papelera. */
+  const live = useMemo(() => data.notes.filter((n) => !inTrash(n)), [data.notes]);
   // Informe semanal: se genera al abrir tras cerrar la semana (con los datos de Excelsior ya leídos).
-  useReportAuto({ plan: data.plan, areas: data.areas, notes: data.notes, practices, excelsior: exState, nights: exNights ?? undefined, ready: boot === 'ready' && (!userId || (exState !== null && exNights !== null)), onPlan: (p) => changePlan(p) });
+  useReportAuto({ plan: data.plan, areas: data.areas, notes: live, practices, excelsior: exState, nights: exNights ?? undefined, ready: boot === 'ready' && (!userId || (exState !== null && exNights !== null)), onPlan: (p) => changePlan(p) });
 
   const togglePractice = async (stepId: string, day: string) => {
     if (!store) return;
@@ -331,11 +406,11 @@ export function App() {
   };
 
   const linkApi: NoteLinksApi = {
-    notes: data.notes,
+    notes: live,
     open: (id) => {
-      const n = data.notes.find((x) => x.id === id) ?? pending.current.get(id);
+      const n = live.find((x) => x.id === id) ?? pending.current.get(id);
       if (!n) { setStatus('Esa nota ya no existe.'); return; }
-      setView('notas'); setKindFilter(null);
+      setView('notas');
       setAreaFilter(null); setDraft(null); setSelectedId(n.id);
     },
     graph: (id) => { setGraphOpts((o) => ({ ...o, focus: id, tag: '' })); setView('grafo'); },
@@ -358,23 +433,115 @@ export function App() {
     return changed.length;
   };
 
-  const deleteNote = async (n: Note) => {
-    if (!window.confirm(isFolder(store)
-      ? `¿Borrar «${n.title || 'Sin título'}»? El archivo va a la carpeta .papelera de «${store.folderName}».`
-      : `¿Borrar «${n.title || 'Sin título'}»? No se puede deshacer.`)) return;
-    pending.current.delete(n.id);
-    setData((d) => ({ ...d, notes: d.notes.filter((x) => x.id !== n.id) }));
-    setSelectedId(null);
-    setDraft(null);
-    if (data.notes.some((x) => x.id === n.id)) await store?.deleteNote(n.id).catch((e) => setStatus((e as Error).message));
+  // ---------- Carpetas ----------
+  const folders = isFolder(store) ? diskFolders : data.plan.folders ?? [];
+  const existing = allFolders(live, folders);
+
+  /** Guarda la lista de carpetas. `gone` = carpeta que deja de existir (en el disco se quita solo si quedó vacía). */
+  const saveFolders = async (next: string[], gone?: string) => {
+    if (!isFolder(store)) { changePlan({ ...data.plan, folders: next }); return; }
+    setDiskFolders(next);
+    try {
+      await flush(); // primero se mueven los archivos
+      const have = new Set(store.folders());
+      for (const f of next) if (!have.has(f)) await store.addFolder(f);
+      if (gone) await store.dropFolder(gone);
+    } catch (e) { setStatus(`No se pudo cambiar la carpeta: ${(e as Error).message}`); }
+    setDiskFolders(store.folders());
+  };
+  // «Deshacer» se pulsa más tarde: usa el plan y el almacén de ese momento.
+  const saveFoldersNow = useRef(saveFolders);
+  saveFoldersNow.current = saveFolders;
+
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tell = (text: string, undo?: () => void) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice({ text, undo });
+    noticeTimer.current = setTimeout(() => setNotice(null), 8000);
   };
 
+  /** Vuelve a dejar unas notas como estaban (con fecha nueva: si no, la nube daría por buena la versión cambiada). */
+  const putBack = (before: Note[]) => placeNotes(before.map((n) => putBackNote(n, latest.current.notes.find((x) => x.id === n.id), Date.now())));
+
+  /** Borra notas: a la papelera de la app o, con carpeta de PC, a «.papelera». */
+  const discard = async (ns: Note[]) => {
+    if (ns.some((n) => n.id === selectedId)) { setSelectedId(null); setDraft(null); }
+    if (!isFolder(store)) { placeNotes(ns.map((n) => trashed(n, Date.now()))); return; }
+    await flush();
+    const ids = new Set(ns.map((n) => n.id));
+    setData((d) => ({ ...d, notes: d.notes.filter((x) => !ids.has(x.id)) }));
+    for (const n of ns) await store.deleteNote(n.id).catch((e) => setStatus((e as Error).message));
+  };
+
+  const deleteNote = async (n: Note) => {
+    if (!live.some((x) => x.id === n.id)) { setSelectedId(null); setDraft(null); return; } // sin guardar: no hay nada que borrar
+    if (!isFolder(store) && placeOf(n) && !folders.includes(placeOf(n))) saveFolders(existing); // la carpeta se queda aunque fuera la última
+    await discard([n]);
+    tell(`«${n.title || 'Sin título'}» borrada`, () => putBack([n]));
+  };
+
+  const relocate = (from: string, to: string): string => {
+    if (isFolder(store) && from !== to && from.toLowerCase() === to.toLowerCase()) { tell('Con carpeta de PC, cambia algo más que las mayúsculas.'); return from; }
+    const res = relocateFolder(live, folders, from, to, Date.now());
+    if ('error' in res) { tell(res.error); return from; }
+    if (res.path === from) return from;
+    const before = live.filter((n) => within(n.folder, from));
+    placeNotes(res.notes);
+    saveFolders(res.folders, from);
+    tell(parentOf(from) === parentOf(res.path) ? `Carpeta renombrada a «${nameOf(res.path)}»` : `«${nameOf(res.path)}» movida a ${parentOf(res.path) || 'la raíz'}`,
+      () => { putBack(before); saveFoldersNow.current(existing, res.path); });
+    return res.path;
+  };
+
+  const moveOne = (id: string, to: string) => {
+    if (draft?.id === id) { setDraft(moveNote(draft, to, data.areas, Date.now())); return; }
+    const n = live.find((x) => x.id === id);
+    if (!n || placeOf(n) === to) return;
+    placeNotes([moveNote(n, to, data.areas, Date.now())]);
+    // La carpeta de origen no desaparece por quedarse vacía.
+    if (!isFolder(store) && placeOf(n) && !folders.includes(placeOf(n))) saveFolders([...new Set([...existing, ...(to ? [to] : [])])]);
+    tell(`Movida a ${to || 'la raíz'}`, () => putBack([n]));
+  };
+
+  const ops: FolderOps = {
+    create: (parent) => { const path = freeName(existing, parent); saveFolders([...existing, path]); return path; },
+    rename: (path, name) => { const clean = folderName(name); return clean ? relocate(path, joinPath(parentOf(path), clean)) : path; },
+    move: (path, parent) => relocate(path, joinPath(parent, nameOf(path))),
+    remove: async (path) => {
+      const inside = live.filter((n) => within(placeOf(n), path)), left = existing.filter((f) => !within(f, path));
+      await discard(inside);
+      await saveFoldersNow.current(left, path);
+      // Al final: «Deshacer» a mitad de borrado dejaría unas notas dentro y otras fuera.
+      tell(`Carpeta «${nameOf(path)}» borrada${inside.length ? ` con ${inside.length} ${inside.length === 1 ? 'nota' : 'notas'}` : ''}`, () => { putBack(inside); saveFoldersNow.current(existing); });
+    },
+    moveNote: moveOne,
+    removeNote: deleteNote,
+    renameNote: (n, title) => changeNotes([{ ...n, title, updatedAt: Date.now() }]),
+    pickFor: setPalette,
+    newNote: (folder) => createNew(folder),
+  };
+
+  const capture = (text: string) => changeNotes([newNote('idea', Date.now(), { folder: INBOX, title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })]);
+
+  const emptyTrash = async () => {
+    const gone = data.notes.filter(inTrash);
+    if (!window.confirm(`¿Borrar para siempre ${gone.length === 1 ? '1 nota' : `${gone.length} notas`}? No se puede deshacer.`)) return;
+    setNotice(null); // un «Deshacer» pendiente traería notas que se están borrando
+    for (const n of gone) pending.current.delete(n.id);
+    setData((d) => ({ ...d, notes: d.notes.filter((n) => !inTrash(n)) }));
+    for (const n of gone) await store?.deleteNote(n.id).catch((e) => setStatus((e as Error).message));
+  };
+
+  /** Pulsar un apartado vuelve a su pantalla principal, también si ya estabas dentro. */
+  const [visit, setVisit] = useState(0);
   const go = (v: View) => {
+    setVisit((n) => n + 1);
     setView(v);
+    setTreeArea(null);
     setAreaFilter(null);
     setDraft(null);
     if (v === 'hoy') {
-      const { note, isNew } = journalFor(data.notes, Date.now());
+      const { note, isNew } = journalFor(live, Date.now());
       if (isNew) setDraft(note);
       setSelectedId(note.id);
     } else setSelectedId(null);
@@ -408,6 +575,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleFold(); return; }
+      if (e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette('ir'); return; }
       if (e.key.toLowerCase() === 'i') {
         // Dentro del editor, Ctrl+I sigue siendo cursiva.
         if ((e.target as HTMLElement | null)?.closest('[contenteditable="true"]')) return;
@@ -417,7 +585,7 @@ export function App() {
       const t = e.target as HTMLElement | null;
       if (t?.closest('input, textarea, select, [contenteditable="true"]')) return;
       e.preventDefault();
-      const i = Math.max(NAV.findIndex((n) => n.id === viewRef.current), 0);
+      const i = Math.max(NAV.findIndex((n) => n.id === (HOME[viewRef.current] ?? viewRef.current)), 0);
       goRef.current(NAV[(i + (e.key === 'ArrowDown' ? 1 : NAV.length - 1)) % NAV.length].id);
     };
     window.addEventListener('keydown', onKey);
@@ -432,22 +600,24 @@ export function App() {
   );
   if (boot === 'login') return <Login onLocal={() => { localStorage.setItem(LOCAL_FLAG, '1'); start(localStore()); }} />;
 
-  const selected = draft && draft.id === selectedId ? draft : data.notes.find((n) => n.id === selectedId) ?? null;
-  const kind = areaFilter ? null : view === 'hoy' ? 'diario' : kindFilter;
-  const createNew = (folder = '') => {
+  const selected = draft && draft.id === selectedId ? draft : live.find((n) => n.id === selectedId) ?? null;
+  function createNew(folder = '', kind: NewKind = 'nota') {
+    setView('notas');
     if (kind === 'diario') {
-      const { note, isNew } = journalFor(data.notes, Date.now());
+      const { note, isNew } = journalFor(live, Date.now());
       if (isNew) setDraft(note);
       setSelectedId(note.id);
       return;
     }
     const n = kind === 'creencia'
       ? newNote('nota', Date.now(), { tags: [BELIEF_TAG], areaIds: data.areas.some((a) => a.id === 'mente') ? ['mente'] : [], html: BELIEF_TEMPLATE })
-      : newNote(kind ?? 'nota', Date.now(), { areaIds: areaFilter ? [areaFilter] : [], folder });
-    setDraft(n);
-    setSelectedId(n.id);
-  };
+      : newNote('nota', Date.now(), { areaIds: areaFilter ? [areaFilter] : [] });
+    const placed = moveNote(n, folder, data.areas, Date.now());
+    setDraft(placed);
+    setSelectedId(placed.id);
+  }
 
+  const section = HOME[view] ?? view;
   const statusText = status === 'ok' ? 'Guardado' : status === 'saving' ? 'Guardando…' : status;
   const statusDot = <span className={`dot${status === 'saving' ? ' saving' : status !== 'ok' ? ' error' : ''}`} aria-label={statusText} />;
   const whereLabel = isFolder(store) ? `Carpeta «${store.folderName || 'tu carpeta'}»` : store?.kind === 'cloud' ? 'Nube' : 'Este navegador';
@@ -463,8 +633,8 @@ export function App() {
           <Icon name="panel" /><span className="nav-label">Project Zero</span>
         </button>
         {NAV.map((n) => (
-          <button key={n.id} type="button" data-label={n.label} aria-label={n.label} aria-current={view === n.id ? 'page' : undefined} title={`${n.label} · Ctrl + ↑ / ↓ para cambiar de sección`}
-            className={`nav${view === n.id ? ' on' : ''}`} onClick={() => go(n.id)}>
+          <button key={n.id} type="button" data-label={n.label} aria-label={n.label} aria-current={section === n.id ? 'page' : undefined} title={`${n.label} · Ctrl + ↑ / ↓ para cambiar de sección`}
+            className={`nav${section === n.id ? ' on' : ''}`} onClick={() => go(n.id)}>
             <Icon name={n.id} /><span className="nav-label">{n.label}</span>
           </button>
         ))}
@@ -472,6 +642,9 @@ export function App() {
           <Icon name="mas" /><span className="nav-label">Más</span>{statusDot}
         </button>
         <span className="rail-sep" />
+        <button type="button" className="nav side-only" aria-label="Buscar" data-label="Buscar" onClick={() => setPalette('ir')} title="Ir a una nota o apartado (Ctrl+K)">
+          <Icon name="buscar" /><span className="nav-label">Buscar</span><kbd className="nav-label">Ctrl K</kbd>
+        </button>
         <button type="button" aria-label="Ajustes" data-label="Ajustes" className={`nav side-only${view === 'datos' ? ' on' : ''}`} onClick={() => go('datos')} title="Ajustes · carpeta, importar y exportar">
           <Icon name="ajustes" /><span className="nav-label">Ajustes</span>
         </button>
@@ -481,7 +654,7 @@ export function App() {
       {sheet && (
         <div className="sheet-overlay" role="dialog" aria-modal="true" aria-label="Más" onClick={() => setSheet(false)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <p className="label">Más</p>
+            <button type="button" className="nav" onClick={() => { setSheet(false); setPalette('ir'); }}><Icon name="buscar" /><span className="nav-label">Buscar</span></button>
             <button type="button" className={`nav${view === 'datos' ? ' on' : ''}`} onClick={() => { go('datos'); setSheet(false); }}><Icon name="ajustes" /><span className="nav-label">Ajustes</span></button>
             {accountButton('nav')}
             <p className="me-sub sheet-foot">{statusDot}{email ?? 'Sin cuenta'} · {whereLabel}</p>
@@ -489,38 +662,56 @@ export function App() {
         </div>
       )}
       {capturing && (
-        <QuickCapture onClose={() => setCapturing(false)}
-          onSave={(text) => changeNote(newNote('idea', Date.now(), { folder: 'Bandeja', title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` }))} />
+        <QuickCapture onClose={() => setCapturing(false)} onSave={(text) => { capture(text); tell('Guardada en Bandeja'); }} />
       )}
+      <RankUp plan={data.plan} areas={data.areas} account={userId ?? 'local'} />
+      {palette === 'ir' && <Palette title="Ir a" placeholder="Busca una nota o un apartado" onClose={() => setPalette(null)}
+        items={[
+          ...[...live].sort((a, b) => b.updatedAt - a.updatedAt).map((n, i): PaletteItem => ({ id: n.id, label: n.title || 'Sin título', hint: placeOf(n), first: i < 7 })),
+          ...[...NAV, { id: 'grafo' as View, label: 'Grafo' }, { id: 'revision' as View, label: 'Revisión semanal' }, { id: 'datos' as View, label: 'Ajustes' }]
+            .map((v): PaletteItem => ({ id: `v:${v.id}`, label: v.label, hint: 'Apartado', icon: v.id === 'datos' ? 'ajustes' : v.id })),
+        ]}
+        create={{ label: (q) => `Crear nota «${q}»`, run: (q) => { const n = newNote('nota', Date.now(), { title: q }); setView('notas'); setAreaFilter(null); setDraft(n); setSelectedId(n.id); } }}
+        onPick={(id) => (id.startsWith('v:') ? go(id.slice(2) as View) : linkApi.open(id))} />}
+      {palette && typeof palette === 'object' && <Palette title="Mover a una carpeta" placeholder="Busca o crea una carpeta" onClose={() => setPalette(null)}
+        items={[{ id: '', label: 'Raíz', hint: 'sin carpeta', icon: 'nota' }, ...existing.filter((f) => !('folder' in palette && within(f, palette.folder))).sort((a, b) => a.localeCompare(b, 'es'))
+          .map((f): PaletteItem => ({ id: f, label: nameOf(f), hint: parentOf(f), icon: f === INBOX ? 'bandeja' : 'carpeta' }))]}
+        create={{ label: (q) => `Crear carpeta «${folderName(q)}» y mover`, run: (q) => { const f = folderName(q); if (!f) return; if ('note' in palette) moveOne(palette.note, f); else relocate(palette.folder, joinPath(f, nameOf(palette.folder))); } }}
+        onPick={(to) => { if ('note' in palette) moveOne(palette.note, to); else ops.move(palette.folder, to); }} />}
+      {notice && <div className="notice-bar" role="status"><span>{notice.text}</span>{notice.undo && <button type="button" className="link" onClick={() => { notice.undo!(); setNotice(null); }}>Deshacer</button>}</div>}
       <NoteLinksCtx.Provider value={linkApi}>
       <main className="main">
         {status !== 'ok' && status !== 'saving' && <p className="toast" onClick={() => setStatus('ok')}>{status}</p>}
+        {systemMsg && <p className="notice" role="status">{systemMsg} <button type="button" className="link" onClick={() => setSystemMsg('')}>Cerrar</button></p>}
         {view === 'hoy' ? (
           <Dashboard plan={data.plan} areas={data.areas} today={dayKey(Date.now())} journal={selected}
             practices={practices} onToggleDone={togglePracticeDone} excelsior={excelsiorDay(exState, dayKey(Date.now()))}
-            onPlan={changePlan} onNote={changeNote} onDeleteNote={deleteNote} go={go} />
+            onPlan={changePlan} onNote={changeNote} go={go} onPlanStep={(id) => togglePractice(id, dayKey(Date.now()))} onCapture={capture} cloud={!!userId} onRank={(id) => { go('arbol'); setTreeArea(id); }} />
         ) : view === 'revision' ? (
           <><button type="button" className="ghost back-hoy" onClick={() => go('hoy')}>← Hoy</button>
           <ReviewView plan={data.plan} areas={data.areas} practices={practices} excelsior={exState} nights={exNights ?? undefined} onChange={changePlan} /></>
         ) : view === 'arbol' ? (
-          <SkillTree areas={data.areas} notes={data.notes} plan={data.plan} onPlan={changePlan}
+          <SkillTree key={visit} startArea={treeArea} areas={data.areas} notes={live} plan={data.plan} onPlan={changePlan}
             practices={practices} onPractice={togglePractice} onDeletePath={deletePathPractices} onOpenArea={(id) => { setView('notas'); setAreaFilter(id); setSelectedId(null); setDraft(null); }} />
         ) : view === 'rutina' ? (
           <RoutineView plan={data.plan} onPlan={changePlan} />
         ) : view === 'grafo' ? (
-          <GraphView notes={data.notes} areas={data.areas} plan={data.plan} options={graphOpts} onOptions={setGraphOpts} onOpen={linkApi.open} />
+          <GraphView onBack={() => go('notas')} notes={live} areas={data.areas} plan={data.plan} options={graphOpts} onOptions={setGraphOpts} onOpen={linkApi.open} />
         ) : view === 'datos' ? (
           <ImportExport data={data}
             folder={{ supported: vaultSupported(), name: isFolder(store) ? store.folderName || 'tu carpeta' : null, cloud: !!userId, mirror: !!localStorage.getItem(MIRROR_FLAG), onConnect: connectFolder, onDisconnect: disconnectFolder, onMirror: setMirror }}
-            onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...data.notes]); }}
-            onConvertLinks={() => convertLinks(data.notes)}
-            onImportPaths={(text) => { const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}
+            onImport={async (notes) => { await store!.saveNotes(notes); setData((d) => ({ ...d, notes: [...notes, ...d.notes] })); await convertLinks([...notes, ...live]); }}
+            onConvertLinks={() => convertLinks(live)}
+            onImportPaths={(text) => {
+              if (isSystem(text)) { const s = applySystem(data.plan, text, data.areas, Date.now()); changePlan(s.plan); return s; }
+              const r = importPaths(data.plan, text, data.areas, Date.now()); if (r.added.length) changePlan(r.plan); return r; }}
             onRestore={async (copy) => { await store!.saveNotes(copy.notes); await store!.saveAreas(copy.areas); if (copy.plan) await store!.savePlan({ ...EMPTY_PLAN, ...copy.plan }); setData(await store!.load()); }} />
         ) : (
-          <NotesView title={areaFilter ? 'Notas del ámbito' : 'Notas'} kindTabs={areaFilter ? undefined : { value: kindFilter, onChange: (k) => { setKindFilter(k); setSelectedId(null); setDraft(null); } }} kind={kind} areaId={areaFilter} notes={data.notes} areas={data.areas}
-            selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={(f) => createNew(f)} onBack={() => { setDraft(null); setSelectedId(null); }}
-            onQuickIdea={kind === 'idea' ? (text) => changeNote(newNote('idea', Date.now(), { title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })) : undefined}
-            onChange={changeNote} onChangeMany={changeNotes} onDelete={deleteNote} onClearArea={() => setAreaFilter(null)}
+          <NotesView notes={live} folders={folders} trash={isFolder(store) ? null : data.notes.filter(inTrash)} areas={data.areas} areaId={areaFilter} onClearArea={() => setAreaFilter(null)}
+            selected={selected} onSelect={(n) => { setDraft(null); setSelectedId(n.id); }} onNew={createNew} onBack={() => { setDraft(null); setSelectedId(null); }}
+            onChange={changeNote} ops={ops} onGraph={() => { setGraphOpts((o) => ({ ...o, focus: null })); setView('grafo'); }}
+            onStarter={() => { saveFolders([...existing, ...starterFolders(data.areas).filter((f) => !existing.some((x) => x.toLowerCase() === f.toLowerCase()))]); tell('Estructura creada. Tus notas no se han movido.'); }}
+            onRestore={(n) => { const r = restored(n, Date.now()); placeNotes([{ ...r, folder: existing.find((f) => f.toLowerCase() === r.folder.toLowerCase()) ?? r.folder }]); }} onEmptyTrash={emptyTrash}
             aboveEditor={(n) => (n.kind === 'diario' && n.day ? <DayCloseBox close={excelsiorDay(exState, n.day)?.close ?? null} /> : null)} />
         )}
       </main>

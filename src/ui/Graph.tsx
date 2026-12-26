@@ -9,6 +9,7 @@ interface Props {
   notes: Note[]; areas: Area[]; plan: Plan;
   options: GraphOptions; onOptions: (o: GraphOptions) => void;
   onOpen: (noteId: string) => void;
+  onBack: () => void;
 }
 
 type SNode = GNode & SimulationNodeDatum;
@@ -18,7 +19,7 @@ const COLOR: Record<NodeKind, string> = { nota: '#cbd5e1', idea: '#facc15', diar
 const KIND_NAME: Record<NoteKind, string> = { nota: 'Notas', idea: 'Ideas', diario: 'Diario' };
 const radius = (n: GNode) => (n.kind === 'ambito' || n.kind === 'camino' ? 7 : 3.5) + Math.min(8, Math.sqrt(n.degree) * 1.6);
 
-export function GraphView({ notes, areas, plan, options, onOptions, onOpen }: Props) {
+export function GraphView({ notes, areas, plan, options, onOptions, onOpen, onBack }: Props) {
   const graph = useMemo(() => buildGraph(notes, areas, plan, options), [notes, areas, plan, options]);
   const tags = useMemo(() => allTags(notes), [notes]);
   const focusTitle = options.focus ? notes.find((n) => n.id === options.focus)?.title || 'Sin título' : null;
@@ -180,6 +181,7 @@ export function GraphView({ notes, areas, plan, options, onOptions, onOpen }: Pr
   return (
     <section className="graph-page">
       <header className="graph-bar">
+        <button type="button" className="ghost small" onClick={onBack}>← Notas</button>
         <h1>Grafo</h1>
         <select value={options.tag} onChange={(e) => set({ tag: e.target.value })} aria-label="Etiqueta">
           <option value="">Todas las etiquetas</option>

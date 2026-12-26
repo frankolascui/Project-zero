@@ -6,7 +6,7 @@ import { childrenOf } from './areas';
 import { uid } from './ids';
 import { clampXp, MAX_XP, MIN_XP } from './practice';
 
-export interface PathStepDraft { title: string; detail: string; check: string; drill: string; xp?: number }
+export interface PathStepDraft { title: string; detail: string; check: string; drill: string; xp?: number; rank?: number }
 export interface PathDraft { skill: string; steps: PathStepDraft[] }
 export type StepState = 'hecho' | 'actual' | 'bloqueado';
 
@@ -83,9 +83,9 @@ export function parseLines(text: string): PathStepDraft[] {
   });
 }
 
-export function createPath(p: Plan, d: { title: string; areaId: string | null; why: string; deadline: string; steps: PathStepDraft[] }, now: number): { plan: Plan; goal: Goal } {
-  const goal: Goal = { id: uid(), title: d.title.trim(), areaId: d.areaId, why: d.why.trim(), deadline: d.deadline, status: 'activa', createdAt: now, path: true };
-  const steps: Step[] = d.steps.map((s, i) => ({ id: uid(), goalId: goal.id, title: s.title, due: '', done: false, order: i, detail: s.detail || undefined, check: s.check || undefined, drill: s.drill || undefined, xp: s.xp }));
+export function createPath(p: Plan, d: { title: string; areaId: string | null; why: string; deadline: string; steps: PathStepDraft[]; paused?: boolean }, now: number): { plan: Plan; goal: Goal } {
+  const goal: Goal = { id: uid(), title: d.title.trim(), areaId: d.areaId, why: d.why.trim(), deadline: d.deadline, status: d.paused ? 'pausada' : 'activa', createdAt: now, path: true };
+  const steps: Step[] = d.steps.map((s, i) => ({ id: uid(), goalId: goal.id, title: s.title, due: '', done: false, order: i, detail: s.detail || undefined, check: s.check || undefined, drill: s.drill || undefined, xp: s.xp, ...(s.rank !== undefined ? { rank: s.rank } : {}) }));
   return { plan: { ...p, goals: [...p.goals, goal], steps: [...p.steps, ...steps] }, goal };
 }
 
@@ -138,6 +138,10 @@ export function removePathStep(p: Plan, stepId: string): Plan {
   const allDone = rest.length > 0 && rest.every((s) => s.done);
   return allDone ? { ...plan, goals: plan.goals.map((g) => (g.id === step.goalId ? { ...g, status: 'cumplida' as const } : g)) } : plan;
 }
+
+/** Pone en marcha o en pausa un camino. En pausa no sale en Hoy ni en las revisiones. */
+export const setPathPaused = (p: Plan, goalId: string, paused: boolean): Plan =>
+  ({ ...p, goals: p.goals.map((g) => (g.id === goalId && (g.status === 'activa' || g.status === 'pausada') ? { ...g, status: paused ? 'pausada' as const : 'activa' as const } : g)) });
 
 /** Estado de cada paso: hechos, el primero sin hacer es el actual, el resto bloqueados. */
 export function pathState(p: Plan, goalId: string): { step: Step; state: StepState }[] {
@@ -236,7 +240,7 @@ export function removeStepNote(plan: Plan, stepId: string, noteId: string): Plan
 /**
  * Importa varios caminos de un JSON: {"paths":[{"skill","area","why","steps":[{title,detail,check,drill,xp,done}]}]}
  * (o un solo camino {"skill","steps"}). «area» es el id o el nombre de un ámbito. Los pasos con done=true del principio
- * quedan superados. Se salta un camino si ya tienes otro con el mismo nombre.
+ * quedan superados. Con activo=false el camino entra en pausa; «rango» en un paso = rango del ámbito que da. Se salta un camino si ya tienes otro con el mismo nombre.
  */
 export function importPaths(p: Plan, text: string, areas: Area[], now: number): { plan: Plan; added: string[]; skipped: string[] } {
   let raw: unknown;
@@ -254,8 +258,8 @@ export function importPaths(p: Plan, text: string, areas: Area[], now: number): 
     if (!title || steps.length < MIN_STEPS || steps.length > MAX_STEPS) { skipped.push(title || 'Sin nombre'); continue; }
     if (plan.goals.some((g) => g.path && g.status !== 'descartada' && g.title.trim().toLowerCase() === title.toLowerCase())) { skipped.push(title); continue; }
     const made = createPath(plan, {
-      title, areaId: findArea(str(x.area)), why: str(x.why), deadline: '',
-      steps: steps.map((s) => ({ title: str(s.title), detail: str(s.detail), check: str(s.check), drill: str(s.drill), xp: s.xp === undefined ? undefined : clampXp(s.xp) })),
+      title, areaId: findArea(str(x.area)), why: str(x.why), deadline: '', paused: x.activo === false,
+      steps: steps.map((s) => ({ title: str(s.title), detail: str(s.detail), check: str(s.check), drill: str(s.drill), xp: s.xp === undefined ? undefined : clampXp(s.xp), rank: typeof s.rango === 'number' && Number.isInteger(s.rango) && s.rango >= 1 && s.rango <= 10 ? s.rango : undefined })),
     }, now);
     plan = made.plan;
     for (const [i, s] of steps.entries()) {

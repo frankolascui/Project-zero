@@ -129,6 +129,15 @@ export function cloudStore(userId: string, withNotes = true): Store {
       explain(error);
       return (data ?? []).map((r) => r.data as Note);
     },
+    async freshNotes(ids) {
+      const out: Note[] = [];
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await sb().from('sss_notes').select('data').eq('user_id', userId).in('id', ids.slice(i, i + 100));
+        explain(error);
+        out.push(...(data ?? []).map((r) => r.data as Note));
+      }
+      return out;
+    },
     async deleteNote(id) {
       const { error } = await sb().from('sss_notes').delete().eq('user_id', userId).eq('id', id);
       explain(error);

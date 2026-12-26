@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { zipSync, strToU8 } from 'fflate';
 import type { Data, Note } from '../types';
 import { importVault, isNoteFile, onlyNew, type VaultFile } from '../lib/obsidian';
+import { inTrash, placeOf } from '../lib/folders';
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
 import { ReportCard } from './ReportCard';
@@ -16,7 +17,7 @@ interface Props {
   /** Convierte los [[Título]] que quedaron como texto. Devuelve cuántas notas cambiaron. */
   onConvertLinks: () => Promise<number>;
   /** Importa caminos de un JSON. Devuelve qué se añadió y qué se saltó. */
-  onImportPaths: (text: string) => { added: string[]; skipped: string[] };
+  onImportPaths: (text: string) => { added: string[]; skipped: string[]; ranked?: string[]; warnings?: string[] };
 }
 
 export function ImportExport({ data, folder, onImport, onRestore, onConvertLinks, onImportPaths }: Props) {
@@ -56,9 +57,10 @@ export function ImportExport({ data, folder, onImport, onRestore, onConvertLinks
   const exportZip = () => {
     const files: Record<string, Uint8Array> = {};
     for (const n of data.notes) {
-      const dir = n.kind === 'diario' ? 'Diario' : n.kind === 'idea' ? 'Ideas' : n.folder || 'Notas';
-      let path = `${dir}/${fileName(n)}`;
-      for (let i = 2; files[path]; i++) path = `${dir}/${fileName(n).replace(/\.md$/, ` ${i}.md`)}`;
+      if (inTrash(n)) continue;
+      const dir = placeOf(n) ? `${placeOf(n)}/` : '';
+      let path = `${dir}${fileName(n)}`;
+      for (let i = 2; files[path]; i++) path = `${dir}${fileName(n).replace(/\.md$/, ` ${i}.md`)}`;
       files[path] = strToU8(noteToMarkdown(n, data.notes));
     }
     download(`sss-notas-${new Date().toISOString().slice(0, 10)}.zip`, zipSync(files) as BlobPart, 'application/zip');
@@ -86,15 +88,14 @@ export function ImportExport({ data, folder, onImport, onRestore, onConvertLinks
     <section className="page">
       <header className="page-head">
         <h1>Ajustes</h1>
-        <p className="muted">Tus notas son tuyas: entran desde Obsidian y salen en Markdown cuando quieras.</p>
       </header>
 
       <FolderCard {...folder} />
 
       <ReportCard plan={data.plan} full />
 
-      <div className="card">
-        <h2>Importar copia de un vault</h2>
+      <details className="card setting">
+        <summary><h2>Traer notas de Obsidian</h2></summary>
         <p className="muted">{folder.name ? 'Ya usas una carpeta: esto copia otro vault dentro de ella. ' : 'Para trabajar sobre tu vault sin copiarlo, usa «Carpeta de notas». '}Se leen los .md (sin .obsidian ni la papelera). Las notas con nombre de fecha (2026-12-09.md) entran como diario. Los [[enlaces]] se convierten en enlaces entre notas cuando la nota existe.</p>
         <input type="file" multiple {...{ webkitdirectory: '', directory: '' }} onChange={(e) => pick(e.target.files)} />
         {preview && kinds && preview.length > 0 && (
@@ -111,35 +112,35 @@ export function ImportExport({ data, folder, onImport, onRestore, onConvertLinks
             catch (e) { setMsg(`Error: ${(e as Error).message}`); } finally { setBusy(false); }
           }}>Convertir [[enlaces]] de notas ya importadas</button>
         </div>
-      </div>
+      </details>
 
-      <div className="card">
-        <h2>Importar caminos</h2>
-        <p className="muted small">Un archivo .json con varios caminos de una vez. Los que ya tienes con el mismo nombre se saltan.</p>
+      <details className="card setting">
+        <summary><h2>Importar caminos</h2></summary>
+        <p className="muted small">Un archivo .json con varios caminos de una vez. Los que ya tienes con el mismo nombre se saltan. También vale el straight-seven.json de tu mentor, con tus rangos.</p>
         <input type="file" accept=".json,application/json" aria-label="Archivo de caminos" onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
             if (!f) return;
             try {
               const r = onImportPaths(await f.text());
-              setPathMsg(`${r.added.length ? `Añadidos ${r.added.length}: ${r.added.join(', ')}.` : 'No se añadió ninguno.'}${r.skipped.length ? ` Saltados: ${r.skipped.join(', ')}.` : ''}`);
+              setPathMsg(`${r.ranked?.length ? `Rangos puestos: ${r.ranked.length}. ` : ''}${r.added.length ? `Añadidos ${r.added.length}: ${r.added.join(', ')}.` : 'No se añadió ninguno.'}${r.skipped.length ? ` Saltados: ${r.skipped.join(', ')}.` : ''}${r.warnings?.length ? ` Avisos: ${r.warnings.join(' ')}` : ''}`);
             } catch (err) { setPathMsg((err as Error).message); }
           }} />
         {pathMsg && <p className="status">{pathMsg}</p>}
-      </div>
+      </details>
 
-      <div className="card">
-        <h2>Exportar</h2>
+      <details className="card setting">
+        <summary><h2>Exportar mis datos</h2></summary>
         <div className="row">
           <button type="button" onClick={exportZip} disabled={!data.notes.length}>Todas las notas en Markdown (.zip)</button>
           <button type="button" onClick={() => download(`sss-copia-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 2), 'application/json')}>Copia completa (.json)</button>
         </div>
-      </div>
+      </details>
 
-      <div className="card">
-        <h2>Restaurar copia</h2>
+      <details className="card setting">
+        <summary><h2>Restaurar una copia</h2></summary>
         <input type="file" accept="application/json,.json" onChange={(e) => restore(e.target.files?.[0])} />
-      </div>
+      </details>
       {msg && <p className="notice">{msg}</p>}
     </section>
   );

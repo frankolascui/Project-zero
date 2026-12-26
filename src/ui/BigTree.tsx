@@ -4,7 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Area, Plan } from '../types';
 import { HUB_R, layoutTree, activePaths, type TreeNode, type TreeZone } from '../lib/tree';
 import { iconPath } from './Icon';
-import { levelOf, pathsXp, STEP_XP } from '../lib/level';
+import { rankOf, TARGET } from '../lib/system';
+import { overall, rankName } from '../lib/ranks';
+import { RankBadge } from './RankBadge';
+import { AreaRank } from './Ranks';
+import { levelOf, pathsXp } from '../lib/level';
 import { dayKey } from '../lib/ids';
 import { isPlanned } from '../lib/practice';
 import type { Practice } from '../types';
@@ -15,6 +19,8 @@ interface Props {
   onPractice: (stepId: string, day: string) => void;
   onAddPath: (areaId: string | null) => void;
   onOpenArea: (areaId: string) => void;
+  startArea: string | null;
+  onPause: (goalId: string, paused: boolean) => void;
 }
 
 /** Parte un texto en hasta `lines` líneas de `max` caracteres, con «…» si no cabe. */
@@ -40,13 +46,13 @@ const wedge = (a1: number, a2: number, r1: number, r2: number) => {
 };
 const key = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
 
-export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath, onOpenArea }: Props) {
+export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath, onOpenArea, onPause, startArea }: Props) {
   const [sel, setSel] = useState<{ goalId: string; stepId: string } | null>(null);
   const today = dayKey(Date.now());
   const activeList = activePaths(plan, practices, today);
   const all = layoutTree(areas, plan);
   const startZone = all.zones.find((z) => z.paths.some((p) => p.goal.id === activeList[0]?.goal.id)) ?? all.zones.find((z) => z.paths.length) ?? all.zones[0];
-  const [areaKey, setAreaKey] = useState<string | null>(null);
+  const [areaKey, setAreaKey] = useState<string | null>(startArea);
   const curKey = all.zones.some((z) => z.key === areaKey) ? areaKey! : startZone?.key;
   const layout = layoutTree(areas, plan, curKey);
   const zone = layout.zones[0] as TreeZone | undefined;
@@ -118,13 +124,16 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
   const empty = layout.zones.every((z) => !z.paths.length);
 
   const zStats = (z: TreeZone) => {
-    const nodes = z.paths.flatMap((p) => p.nodes), done = nodes.filter((n) => n.state === 'hecho');
-    return { total: nodes.length, done: done.length, xp: done.reduce((t, n) => t + (plan.steps.find((x) => x.id === n.stepId)?.xp ?? STEP_XP), 0) };
+    const nodes = z.paths.flatMap((p) => p.nodes);
+    return { total: nodes.length, done: nodes.filter((n) => n.state === 'hecho').length };
   };
   const hueStyle = (z: TreeZone) => ({ '--h': z.hue ?? 0, '--s': z.hue === null ? '0%' : '60%' } as React.CSSProperties);
   const iconOf = (z: TreeZone) => iconPath(ICONS[z.area?.id ?? ''] ?? 'arbol');
-  const zs = zone ? zStats(zone) : { total: 0, done: 0, xp: 0 };
-  const stepDetail = (txt?: string) => (txt ? txt.slice(0, 110) + (txt.length > 110 ? '…' : '') : '');
+  const zs = zone ? zStats(zone) : { total: 0, done: 0 };
+  const ranks = new Map(all.zones.map((z) => [z.key, z.area ? rankOf(plan, areas, z.area.id) : null]));
+  const total = overall(plan, areas);
+  // El minimapa solo ayuda cuando el árbol no cabe.
+  const roomy = view.w * view.h < layout.width * layout.height * zoom * zoom * 0.5;
 
   return (
     <div className="bt">
@@ -137,9 +146,15 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
         ))}
       </nav>
       <div className="bt-layout">
-      <aside className="bt-side bt-left" aria-label="Rango">
+      <aside className="bt-side bt-left" aria-label="Progreso">
+        {total && (
+          <div className="rk-top">
+            <RankBadge rank={total.rank} size={72} />
+            <div><span className="label">Tu rango</span><strong className="rk-name">{rankName(total.rank)}</strong><span className="muted small">{total.at7} de {all.zones.filter((z) => z.area).length} en {rankName(TARGET)}</span></div>
+          </div>
+        )}
         <div className="bt-rank">
-          <span className="label">Rango</span>
+          <span className="label">Progreso</span>
           <strong className="bt-rank-name">Nivel {lv.level}</strong>
           <span className="bt-hud-bar"><i style={{ width: `${Math.round(lv.pct * 100)}%` }} /></span>
           <span className="muted small">{lv.into} / {lv.need} XP</span>
@@ -149,7 +164,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
           {all.zones.map((z) => { const st = zStats(z); return (
             <li key={z.key}>
               <button type="button" className={`bt-area-row${z.key === curKey ? ' on' : ''}`} style={hueStyle(z)} onClick={() => setAreaKey(z.key)}>
-                <svg className="bt-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={iconOf(z)} /></svg>
+                {ranks.get(z.key) ? <RankBadge rank={ranks.get(z.key)!.rank} size={30} /> : <svg className="bt-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={iconOf(z)} /></svg>}
                 <span className="bt-area-row-name">{z.area?.name ?? 'Sin ámbito'}</span>
                 <span className="muted small">{st.done}/{st.total}</span>
                 <span className="bt-row-bar"><i style={{ width: `${st.total ? Math.round((st.done / st.total) * 100) : 0}%` }} /></span>
@@ -159,7 +174,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
         </ul>
       </aside>
       <div className="bt-main">
-      {empty && <p className="muted bt-empty">Este ámbito aún no tiene caminos. Pulsa «+ camino» para crear el primero.</p>}
+      {empty && <p className="muted bt-empty">Este ámbito aún no tiene caminos. Pulsa «+ Camino aquí» para crear el primero.</p>}
       <div className="bt-tools">
         <span className="bt-legend muted small" aria-hidden="true"><i className="lg hecho" />Superado <i className="lg actual" />Ahora <i className="lg bloqueado" />Bloqueado</span>
         <span className="spacer" />
@@ -183,7 +198,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
             <polygon points={hex(15)} className="bt-hex bt-root" /><circle r="3.5" className="bt-root-dot" />
             {layout.zones.map((z) => {
               const style = { '--h': z.hue ?? 0, '--s': z.hue === null ? '0%' : '60%' } as React.CSSProperties;
-              const lines = (z.area?.name ?? 'Sin ámbito').toUpperCase();
+              const lines = z.area?.name ?? 'Sin ámbito';
               const icon = iconPath(ICONS[z.area?.id ?? ''] ?? 'arbol');
               return (
                 <g key={z.key} className={`bt-zone${z.paths.length ? '' : ' quiet'}`} style={style}>
@@ -200,12 +215,12 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
                         {p.nodes.map((n) => node(n, p.goal.id, p.goal.title, icon))}
                         {p.current && on && (
                           <g className="bt-now" transform={`translate(${p.current.x + (Math.cos(p.angle) >= 0 ? 1 : -1) * 20} ${p.current.y})`}>
-                            {wrap(p.current.title, 18, 2).map((l, i) => <text key={i} y={i * 12 - 2} textAnchor={Math.cos(p.angle) >= 0 ? 'start' : 'end'}>{l}</text>)}
+                            {wrap(p.current.title, 18, 2).map((l, i) => <text key={i} y={i * 15 - 2} textAnchor={Math.cos(p.angle) >= 0 ? 'start' : 'end'}>{l}</text>)}
                           </g>
                         )}
                         <g role="button" tabIndex={0} className="bt-title" onClick={() => pick(p.goal.id, (p.current ?? p.nodes[0]))} onKeyDown={key(() => pick(p.goal.id, (p.current ?? p.nodes[0])))}>
                           <title>{p.goal.title}</title>
-                          {wrap(p.goal.title, 15, 2).map((l, i) => <text key={i} x={p.tip.x} y={p.tip.y + 3 + i * 13} textAnchor={p.tip.anchor}>{l}</text>)}
+                          {wrap(p.goal.title, 15, 2).map((l, i, a) => <text key={i} x={p.tip.x} y={p.tip.y + 3 + (i - (p.tip.anchor === 'middle' && p.tip.y < 0 ? a.length - 1 : 0)) * 16} textAnchor={p.tip.anchor}>{l}</text>)}
                         </g>
                       </g>
                     );
@@ -221,10 +236,6 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
                       <text x={z.label.x} y={z.label.y} textAnchor={z.label.anchor} className="bt-area">{lines}</text>
                       <text x={z.label.x} y={z.label.y + 16} textAnchor={z.label.anchor} className="bt-sub">{z.paths.length === 1 ? '1 camino' : `${z.paths.length} caminos`}</text>
                     </g>
-                    <g role="button" tabIndex={0} className="bt-add" onClick={() => onAddPath(z.area?.id ?? null)} onKeyDown={key(() => onAddPath(z.area?.id ?? null))}>
-                      <title>{`Nuevo camino${z.area ? ` en ${z.area.name}` : ''}`}</title>
-                      <text x={z.label.x} y={z.label.y + 33} textAnchor={z.label.anchor}>+ camino</text>
-                    </g>
                   </g>
                 </g>
               );
@@ -232,7 +243,7 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
           </g>
         </svg>
       </div>
-      <div className="bt-mini" aria-hidden="true">
+      {roomy && <div className="bt-mini" aria-hidden="true">
         <svg viewBox={`0 0 ${layout.width} ${layout.height}`}
           onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); jump(e, true); }} onPointerMove={(e) => { if (e.buttons === 1) jump(e, false); }}>
           <g transform={`translate(${layout.cx} ${layout.cy})`}>
@@ -241,57 +252,44 @@ export function BigTree({ areas, plan, practices, onOpen, onPractice, onAddPath,
           </g>
           <rect x={view.l / zoom} y={view.t / zoom} width={view.w / zoom} height={view.h / zoom} className="bt-mini-view" />
         </svg>
+      </div>}
       </div>
       </div>
-      </div>
-      <aside className="bt-side bt-right" aria-label="Rama de vida" style={zone ? hueStyle(zone) : undefined}>
+      <aside className="bt-side bt-right" aria-label="Ámbito" style={zone ? hueStyle(zone) : undefined}>
         <div className="bt-side-head">
           <span className="bt-big-ico">{zone && <svg className="bt-ico" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d={iconOf(zone)} /></svg>}</span>
-          <div><span className="label">Rama de vida</span><strong className="bt-side-name">{zone?.area?.name ?? 'Sin ámbito'}</strong></div>
+          <div><strong className="bt-side-name">{zone?.area?.name ?? 'Sin ámbito'}</strong><span className="muted small">{zs.done} de {zs.total} pasos</span></div>
         </div>
-        <div className="bt-stats">
-          <div><span className="label">Puntos</span><b>{zs.xp}</b></div>
-          <div><span className="label">Pasos</span><b>{zs.done}/{zs.total}</b></div>
-          <div><span className="label">Caminos</span><b>{zone?.paths.length ?? 0}</b></div>
-        </div>
+        {zone?.area && <AreaRank plan={plan} areas={areas} areaId={zone.area.id} />}
         {selGoal && selStep && selNode && (
           <div className="bt-sel" aria-live="polite">
-            <span className="label">{selGoal.title} · {stateText}</span>
+            <span className="label">{selGoal.title} · {selGoal.status === 'pausada' ? 'En pausa' : stateText}{selStep.rank ? ` · ${rankName(selStep.rank)}` : ''}</span>
             <strong>{selNode.index + 1}. {selStep.title}</strong>
             {selStep.check && <span className="muted small">Lo superas cuando: {selStep.check}</span>}
             <div className="row bt-detail-actions">
-              {selNode.state === 'actual' && <button type="button" className={`small ${planned ? 'ghost' : 'secondary'}`} onClick={() => onPractice(selStep.id, today)}>{planned ? 'En Hoy ✓' : 'Practicar hoy'}</button>}
+              {selNode.state === 'actual' && <button type="button" className={`small ${planned ? 'ghost' : 'secondary'}`} onClick={() => onPractice(selStep.id, today)}>{planned ? 'En Hoy ✓' : 'Hacer hoy'}</button>}
               <button type="button" className="small primary" onClick={() => onOpen(selGoal.id, selStep.id)}>Abrir paso →</button>
+              {(selGoal.status === 'activa' || selGoal.status === 'pausada') && <button type="button" className="small ghost" onClick={() => onPause(selGoal.id, selGoal.status === 'activa')}>{selGoal.status === 'pausada' ? 'Activar camino' : 'Pausar'}</button>}
               <button type="button" className="icon" aria-label="Cerrar" onClick={() => setSel(null)}>×</button>
             </div>
           </div>
         )}
-        <div className="bt-side-title"><span className="label">Caminos</span></div>
         <ul className="bt-line-list">
-          {(zone?.paths ?? []).map((p) => { const d = p.nodes.filter((n) => n.state === 'hecho').length; return (
-            <li key={p.goal.id}>
-              <button type="button" className="bt-line" onClick={() => pick(p.goal.id, p.current ?? p.nodes[0])}>
-                <span className="bt-line-name">{p.goal.title}</span><span className="muted small">{d}/{p.nodes.length}</span>
-                <span className="bt-row-bar"><i style={{ width: `${p.nodes.length ? Math.round((d / p.nodes.length) * 100) : 0}%` }} /></span>
-              </button>
-            </li>
-          ); })}
+          {(zone?.paths ?? []).map((p) => {
+            const d = p.nodes.filter((n) => n.state === 'hecho').length, paused = p.goal.status === 'pausada';
+            const st = p.current && !paused ? plan.steps.find((x) => x.id === p.current!.stepId) : undefined, pl = st ? isPlanned(practices, st.id, today) : false;
+            return (
+              <li key={p.goal.id}>
+                <button type="button" className="bt-line" onClick={() => pick(p.goal.id, p.current ?? p.nodes[0])}>
+                  <span className="bt-line-name">{p.goal.title}</span><span className="muted small">{paused ? 'en pausa' : `${d}/${p.nodes.length}`}</span>
+                  <span className="bt-row-bar"><i style={{ width: `${p.nodes.length ? Math.round((d / p.nodes.length) * 100) : 0}%` }} /></span>
+                </button>
+                {st && <div className="bt-line-next"><span className="muted small">{st.title}</span><button type="button" className={`small ${pl ? 'ghost' : 'secondary'}`} onClick={() => onPractice(st.id, today)}>{pl ? 'En Hoy ✓' : 'Hacer hoy'}</button></div>}
+              </li>
+            );
+          })}
         </ul>
-        <button type="button" className="ghost small bt-add-path" onClick={() => onAddPath(zone?.area?.id ?? null)}>+ camino</button>
-        {(zone?.paths ?? []).some((p) => p.current) && <div className="bt-side-title"><span className="label">Siguiente en cada camino</span></div>}
-        <div className="bt-next-list">
-          {(zone?.paths ?? []).filter((p) => p.current).map((p) => { const st = plan.steps.find((x) => x.id === p.current!.stepId); if (!st) return null; const pl = isPlanned(practices, st.id, today); return (
-            <div key={p.goal.id} className="bt-next-card">
-              <span className="label">{p.goal.title}</span>
-              <strong>{st.title}</strong>
-              {st.detail && <span className="muted small">{stepDetail(st.detail)}</span>}
-              <div className="row bt-detail-actions">
-                <button type="button" className={`small ${pl ? 'ghost' : 'secondary'}`} onClick={() => onPractice(st.id, today)}>{pl ? 'En Hoy ✓' : 'Practicar hoy'}</button>
-                <button type="button" className="small ghost" onClick={() => pick(p.goal.id, p.current!)}>Ir al paso</button>
-              </div>
-            </div>
-          ); })}
-        </div>
+        <button type="button" className="ghost small bt-add-path" onClick={() => onAddPath(zone?.area?.id ?? null)}>+ Camino aquí</button>
       </aside>
       </div>
     </div>

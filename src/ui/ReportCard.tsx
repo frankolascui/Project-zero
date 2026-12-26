@@ -48,15 +48,15 @@ export function ReportCard({ plan, full = false, onReview, reviewDue = false }: 
   const list = [...(plan.reports ?? [])].reverse();
   return (
     <div className={`card report-card${onReview && reviewDue ? ' review-card due' : ''}`}>
-      <p className="label">{onReview ? 'Semana' : 'Informe semanal'}</p>
-      {onReview && <p className="muted small">{reviewDue ? 'Toca revisar la semana pasada: qué funcionó y qué cambias.' : 'Haz la revisión de la semana con tus datos de Excelsior.'}</p>}
-      {rep
+      <h2>{onReview ? 'Semana' : 'Informe semanal'}</h2>
+      {onReview && <p className="muted small">{reviewDue ? 'Toca revisar la semana pasada: qué funcionó y qué cambias.' : rep ? `Informe listo: semana del ${shortDate(rep.week)}.` : 'El informe se crea solo al cerrar la semana.'}</p>}
+      {onReview ? null : rep
         ? <p className="muted small">Listo el informe de la semana del {shortDate(rep.week)}: revisión, hábitos, Deep Work y medibles. Las notas solo entran con la etiqueta #informe.</p>
-        : <p className="muted small">Aún no hay informe de la semana pasada. Se crea solo al abrir SSS.</p>}
+        : <p className="muted small">Aún no hay informe de la semana pasada. Se crea solo al abrir Project Zero.</p>}
       <div className="row">
         {onReview && <button type="button" className={reviewDue ? 'primary' : 'secondary'} onClick={onReview}>Abrir revisión</button>}
-        {rep && <button type="button" className={onReview ? 'secondary' : 'primary'} onClick={() => download(reportFileName(rep.week), rep.md, 'text/markdown')}>Descargar .md</button>}
-        {rep && dirName && <button type="button" className="secondary" onClick={() => toVault(reportFileName(rep.week), rep.md)}>Guardar en la carpeta</button>}
+        {rep && <button type="button" className={onReview ? 'ghost' : 'secondary'} onClick={() => download(reportFileName(rep.week), rep.md, 'text/markdown')}>Descargar .md</button>}
+        {rep && dirName && !onReview && <button type="button" className="secondary" onClick={() => toVault(reportFileName(rep.week), rep.md)}>Guardar en la carpeta</button>}
       </div>
       {full && dirName && <p className="muted small">Se guarda solo en «{dirName}/Informes SSS» al abrir Project Zero. La carpeta se elige en «Carpeta de notas».</p>}
       {msg && <p className="small">{msg}</p>}

@@ -6,6 +6,8 @@ export interface Store {
   load(): Promise<Data>;
   /** Guarda las notas. Devuelve las que en la nube ya eran más nuevas (no se guardaron): la app las carga y conserva tu versión como copia. */
   saveNotes(notes: Note[]): Promise<Note[]>;
+  /** Cómo están ahora en la nube unas notas (para moverlas sin pisar lo escrito en otro dispositivo). */
+  freshNotes?(ids: string[]): Promise<Note[]>;
   deleteNote(id: string): Promise<void>;
   saveAreas(areas: Area[]): Promise<void>;
   /** Lanza PlanConflict (lib/sync) si otra pestaña o dispositivo guardó antes. */
