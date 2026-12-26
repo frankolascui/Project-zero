@@ -96,7 +96,7 @@ input.round { width: 20px; height: 20px; }
 .empty { height: 100%; display: grid; place-items: center; padding: 24px; }
 
 /* Páginas: el desplazamiento va en el borde de la ventana y el contenido, centrado. */
-.page { --w: 760px; height: 100%; overflow-y: auto; padding: 32px max(32px, calc((100% - var(--w)) / 2)) 64px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+.page { --w: 760px; height: 100%; overflow-y: auto; padding: 32px max(32px, calc((100% - var(--w)) / 2)) 64px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; grid-auto-rows: max-content; }
 .page.wide { --w: 1120px; }
 .page.huge { --w: 1480px; }
 .page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-height: 36px; }
