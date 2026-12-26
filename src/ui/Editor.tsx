@@ -1,12 +1,15 @@
 // Editor de una nota, estilo documento: título, cuerpo con formato, etiquetas y ámbitos. Guarda solo mientras escribes.
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { EditorContent, Extension, InputRule, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extension-placeholder';
 import { TaskList } from '@tiptap/extension-task-list';
 import { TaskItem } from '@tiptap/extension-task-item';
 import type { Area, Note } from '../types';
-import { KIND_LABEL, cleanFolder, folderTree, parseTags } from '../lib/notes';
+import { parseTags } from '../lib/notes';
+import { placeOf } from '../lib/folders';
+import { Icon } from './Icon';
+import { Menu, under, type MenuAt } from './Menu';
 import { areaPath, flatten } from '../lib/areas';
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
@@ -17,18 +20,27 @@ interface Props {
   note: Note;
   areas: Area[];
   onChange: (n: Note) => void;
-  onDelete: (n: Note) => void;
+  onDelete?: (n: Note) => void;
+  /** Elegir otra carpeta para la nota. */
+  onMove?: () => void;
+  /** Ver las notas con esa etiqueta. */
+  onTag?: (tag: string) => void;
+  /** Solo el texto (diario de Hoy): sin título, propiedades ni enlaces. */
+  bare?: boolean;
 }
 
-export function Editor({ note, areas, onChange, onDelete }: Props) {
+export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = false }: Props) {
   // Lo último de la nota y del callback: el editor se crea una vez por nota y los lee al escribir.
   const latest = useRef(note);
   latest.current = note;
   const emit = useRef(onChange);
   emit.current = onChange;
-  const [metaOpen, setMetaOpen] = useState(() => typeof matchMedia !== 'function' || !matchMedia('(max-width: 700px)').matches);
-  const [tagText, setTagText] = useState(note.tags.join(', '));
-  useEffect(() => setTagText(note.tags.join(', ')), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [tagText, setTagText] = useState('');
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const title = useRef<HTMLTextAreaElement>(null);
+  // El título crece con el texto: en el móvil no se corta.
+  useLayoutEffect(() => { const t = title.current; if (t) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; } }, [note.title, note.id]);
+  useEffect(() => { if (!note.title && note.kind !== 'diario') title.current?.focus(); }, [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const links = useNoteLinks();
   const linksRef = useRef(links);
@@ -65,6 +77,8 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
     },
   })).current;
 
+  // El texto que muestra el editor, y lo que ha escrito él: cualquier otro texto viene de fuera (Obsidian, otro dispositivo).
+  const shown = useRef(note.html), own = useRef(new Set<string>());
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
@@ -74,7 +88,7 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
       Placeholder.configure({ placeholder: note.kind === 'diario' ? '¿Qué ha pasado hoy? ¿Qué piensas, qué sientes, qué has aprendido?' : 'Escribe…' }),
     ],
     content: note.html,
-    onUpdate: ({ editor: e }) => { emit.current({ ...latest.current, html: e.getHTML(), updatedAt: Date.now() }); checkWiki(e); },
+    onUpdate: ({ editor: e }) => { const html = e.getHTML(); shown.current = html; own.current.add(html); emit.current({ ...latest.current, html, updatedAt: Date.now() }); checkWiki(e); },
     onSelectionUpdate: ({ editor: e }) => checkWiki(e),
     editorProps: {
       handleKeyDown: (_view, ev) => {
@@ -89,6 +103,13 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
       },
     },
   }, [note.id]);
+
+  useEffect(() => {
+    if (!editor || note.html === shown.current) { own.current.clear(); return; }
+    if (own.current.has(note.html)) return;
+    shown.current = note.html;
+    editor.commands.setContent(note.html, { emitUpdate: false });
+  }, [editor, note.html]);
 
   function checkWiki(e: NonNullable<typeof editor>) {
     if (!linksRef.current) return;
@@ -147,18 +168,37 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
   );
   const ch = () => editor!.chain().focus();
 
+  const addTags = () => { const t = parseTags(tagText).filter((x) => !note.tags.includes(x)); if (t.length) patch({ tags: [...note.tags, ...t] }); setTagText(''); };
+  const place = placeOf(note);
+  const chosen = flatten(areas).filter((a) => note.areaIds.includes(a.id));
+  const actions: MenuAt['items'] = [
+    ...(onMove ? [{ label: 'Mover a…', icon: 'carpeta', run: onMove }] : []),
+    ...(links ? [{ label: 'Ver en el grafo', icon: 'grafo', run: () => links.graph(note.id) }] : []),
+    { label: 'Descargar .md', icon: 'datos', run: () => download(fileName(note), noteToMarkdown(note, links?.notes ?? []), 'text/markdown') },
+    ...(onDelete ? [null, { label: 'Borrar', icon: 'papelera', danger: true, run: () => onDelete(note) }] : []),
+  ];
+
   return (
-    <article className="doc">
-      <div className="doc-meta">
-        <span className="kind">{KIND_LABEL[note.kind]}</span>
-        <datalist id="folder-list">{folderTree(links?.notes ?? []).map((f) => <option key={f.path} value={f.path} />)}</datalist>
-        <label className="folder-field muted">Carpeta <input value={note.folder} list="folder-list" placeholder="raíz" onChange={(e) => patch({ folder: e.target.value.replace(/^\/+/, '') })} onBlur={(e) => { const c = cleanFolder(e.target.value); if (c !== note.folder) patch({ folder: c }); }} /></label>
-        <span className="muted">Editada {new Date(note.updatedAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}</span>
-        <span className="spacer" />
-        <button type="button" className="ghost" onClick={() => download(fileName(note), noteToMarkdown(note, links?.notes ?? []), 'text/markdown')}>Exportar .md</button>
-        <button type="button" className="ghost danger" onClick={() => onDelete(note)}>Borrar</button>
-      </div>
-      <input className="doc-title" value={note.title} placeholder="Título" onChange={(e) => patch({ title: e.target.value })} />
+    <article className={`doc${bare ? ' bare' : ''}`}>
+      {!bare && (
+        <>
+          <div className="doc-meta">
+            <button type="button" className="crumb" onClick={onMove} disabled={!onMove} title="Mover a otra carpeta"><Icon name="carpeta" /><span>{place ? place.split('/').join(' / ') : 'Sin carpeta'}</span></button>
+            <span className="spacer" />
+            <span className="muted small doc-date">{new Date(note.updatedAt).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+            <button type="button" className="icon" aria-label="Acciones de la nota" onClick={(e) => setMenu({ ...under(e.currentTarget), items: actions })}><Icon name="puntos" /></button>
+          </div>
+          <textarea ref={title} rows={1} className="doc-title" value={note.title} placeholder="Título" aria-label="Título" onChange={(e) => patch({ title: e.target.value.replace(/\n/g, ' ') })}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); editor?.commands.focus('start'); } }} />
+          <div className="doc-tags">
+            {note.tags.map((t) => (
+              <span key={t} className="tag"><button type="button" onClick={() => onTag?.(t)} title={`Ver notas con #${t}`}>#{t}</button><button type="button" aria-label={`Quitar #${t}`} onClick={() => patch({ tags: note.tags.filter((x) => x !== t) })}>×</button></span>
+            ))}
+            <input value={tagText} placeholder="+ etiqueta" aria-label="Añadir etiqueta" onChange={(e) => setTagText(e.target.value)} onBlur={addTags}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addTags(); } }} />
+          </div>
+        </>
+      )}
       {editor && (
         <div className="toolbar">
           {btn('B', s?.bold, () => ch().toggleBold().run(), 'Negrita (Ctrl+B)')}
@@ -186,39 +226,27 @@ export function Editor({ note, areas, onChange, onDelete }: Props) {
           ))}
         </ul>
       )}
-      {links && (
-        <div className="backlinks">
-          <div className="row">
-            <p className="label">Enlazan aquí · {incoming.length}</p>
-            <span className="spacer" />
-            <button type="button" className="ghost small" onClick={() => links.graph(note.id)}>Ver grafo local</button>
-          </div>
+      {!bare && (
+        <footer className="doc-foot">
           {incoming.length > 0 && (
-            <div className="chips">
-              {incoming.map((n) => <button type="button" key={n.id} className="chip" onClick={() => links.open(n.id)}>{n.title || 'Sin título'}</button>)}
+            <div className="field">
+              <span>Enlazan aquí</span>
+              <div className="chips">{incoming.map((n) => <button type="button" key={n.id} className="chip" onClick={() => links!.open(n.id)}>{n.title || 'Sin título'}</button>)}</div>
             </div>
           )}
-        </div>
+          <details className="doc-fold">
+            <summary>Ámbitos{chosen.length ? `: ${chosen.map((a) => a.name).join(', ')}` : ''}</summary>
+            <div className="chips">
+              {flatten(areas).map((a) => (
+                <button type="button" key={a.id} className={`chip${note.areaIds.includes(a.id) ? ' on' : ''}`} aria-pressed={note.areaIds.includes(a.id)} onClick={() => toggleArea(a.id)}>
+                  {a.parentId ? areaPath(areas, a.id) : a.name}
+                </button>
+              ))}
+            </div>
+          </details>
+        </footer>
       )}
-      <details className="doc-fold" open={metaOpen} onToggle={(e) => setMetaOpen(e.currentTarget.open)}>
-      <summary>Ámbitos y etiquetas</summary>
-      <footer className="doc-foot">
-        <label className="field">
-          <span>Etiquetas</span>
-          <input value={tagText} placeholder="salud, ideas, foco" onChange={(e) => setTagText(e.target.value)} onBlur={() => patch({ tags: parseTags(tagText) })} />
-        </label>
-        <div className="field">
-          <span>Ámbitos</span>
-          <div className="chips">
-            {flatten(areas).map((a) => (
-              <button type="button" key={a.id} className={`chip${note.areaIds.includes(a.id) ? ' on' : ''}`} onClick={() => toggleArea(a.id)}>
-                {a.parentId ? areaPath(areas, a.id) : a.name}
-              </button>
-            ))}
-          </div>
-        </div>
-      </footer>
-      </details>
+      {menu && <Menu at={menu} onClose={() => setMenu(null)} />}
     </article>
   );
 }

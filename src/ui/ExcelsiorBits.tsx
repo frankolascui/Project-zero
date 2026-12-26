@@ -5,7 +5,7 @@ export function ExcelsiorToday({ day }: { day: ExcelsiorDay | null }) {
   if (!day) return null;
   return (
     <div className="card">
-      <p className="label">Excelsior hoy</p>
+      <h2>Excelsior hoy</h2>
       <div className="ex-stats">
         <span><b>{day.habitsDone}/{day.habitsTotal}</b> hábitos</span>
         <span><b>{day.deepWorkMin}</b> min de Deep Work</span>

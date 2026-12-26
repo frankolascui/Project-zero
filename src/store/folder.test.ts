@@ -170,4 +170,41 @@ describe('almacén carpeta: guardados seguidos', () => {
     expect(f.mtime).toBe(t);
     expect((await fs.load()).notes).toEqual([]);
   });
+
+  it('carpetas: las vacías se ven, se crean y solo se quitan si no queda ningún archivo', async () => {
+    const root = new FakeDir('Vault');
+    root.put('Libros/Filosofía/a.md', 'x');
+    root.put('Libros/foto.png', 'bin');
+    const s = folderStore(root, base());
+    const { notes } = await s.load();
+    await s.addFolder('Proyectos/Web');
+    expect(s.folders().sort()).toEqual(['Libros', 'Libros/Filosofía', 'Proyectos', 'Proyectos/Web']);
+    await s.saveNotes([{ ...notes[0], folder: 'Lecturas/Filosofía', updatedAt: 8e15 }]);
+    await s.dropFolder('Libros');
+    expect(root.file('Lecturas/Filosofía/a.md')).toBeTruthy();
+    expect(root.file('Libros/foto.png')).toBeTruthy();
+    expect(s.folders().sort()).toEqual(['Lecturas', 'Lecturas/Filosofía', 'Libros', 'Proyectos', 'Proyectos/Web']);
+    await s.dropFolder('Proyectos');
+    expect(root.entries.has('Proyectos')).toBe(false);
+  });
+
+  it('cambiar solo las mayúsculas del título no borra el archivo', async () => {
+    const root = new FakeDir('Vault');
+    root.put('idea.md', 'texto');
+    const s = folderStore(root, base());
+    const { notes } = await s.load();
+    await s.saveNotes([{ ...notes[0], title: 'Idea', updatedAt: 8e15 }]);
+    expect(root.file('idea.md')?.text).toContain('texto');
+    expect(root.file('idea.md')?.text).toContain('titulo: "Idea"');
+  });
+
+  it('no pisa un archivo creado fuera que aún no se ha leído', async () => {
+    const root = new FakeDir('Vault');
+    const s = folderStore(root, base());
+    await s.load();
+    root.put('Libros/Nueva.md', 'de Obsidian');
+    await s.saveNotes([newNote('nota', 1, { title: 'Nueva', folder: 'Libros', html: '<p>mía</p>' })]);
+    expect(root.file('Libros/Nueva.md')?.text).toBe('de Obsidian');
+    expect(root.file('Libros/Nueva (2).md')?.text).toContain('mía');
+  });
 });

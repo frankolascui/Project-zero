@@ -25,7 +25,13 @@ export function journalFor(notes: Note[], now: number): { note: Note; isNew: boo
   const day = dayKey(now);
   const found = notes.find((n) => n.kind === 'diario' && n.day === day);
   if (found) return { note: found, isNew: false };
-  return { note: newNote('diario', now, { day, title: journalTitle(day), html: DIARY_TEMPLATE }), isNew: true };
+  return { note: newNote('diario', now, { day, title: journalTitle(day), html: DIARY_TEMPLATE, folder: lastDiaryFolder(notes) }), isNew: true };
+}
+
+/** El diario nuevo va donde está el último (así respeta la carpeta de tu vault); si no hay, a «Diario». */
+function lastDiaryFolder(notes: Note[]): string {
+  const last = notes.filter((n) => n.kind === 'diario' && n.day && n.folder).sort((a, b) => b.day!.localeCompare(a.day!))[0];
+  return last?.folder ?? 'Diario';
 }
 
 export function upsertNote(notes: Note[], note: Note): Note[] {
@@ -50,13 +56,15 @@ export function excerpt(note: Note, max = 140): string {
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** Búsqueda por palabras (todas deben aparecer) en título, etiquetas, carpeta y texto; sin tildes ni mayúsculas. */
+/** Búsqueda por palabras y por #etiqueta (todas deben aparecer) en título, etiquetas, carpeta y texto; sin tildes ni mayúsculas. */
 export function searchNotes(notes: Note[], query: string): Note[] {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return notes;
+  const tags = words.filter((w) => w.length > 1 && w.startsWith('#')).map((w) => w.slice(1)), rest = words.filter((w) => !w.startsWith('#'));
   return notes.filter((n) => {
+    if (!tags.every((t) => n.tags.some((x) => fold(x).startsWith(t)))) return false;
     const hay = fold(`${n.title} ${n.tags.join(' ')} ${n.folder} ${plainText(n.html)}`);
-    return words.every((w) => hay.includes(w));
+    return rest.every((w) => hay.includes(w));
   });
 }
 
@@ -65,48 +73,9 @@ export function sortNotes(notes: Note[]): Note[] {
   return notes.slice().sort((a, b) => (a.kind === 'diario' && b.kind === 'diario' && a.day && b.day ? b.day.localeCompare(a.day) : b.updatedAt - a.updatedAt));
 }
 
-/** Carpetas distintas presentes, ordenadas. */
-export function folders(notes: Note[]): string[] {
-  return [...new Set(notes.map((n) => n.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-}
-
 /** Ruta de carpeta limpia: sin barras repetidas ni a los lados, sin espacios sobrantes («a // b/» → «a/b»). */
 export function cleanFolder(input: string): string {
   return input.split('/').map((p) => p.trim()).filter(Boolean).join('/');
-}
-
-/** ¿La nota está en esa carpeta o en una de sus subcarpetas? Carpeta vacía = todas. */
-export function inFolder(n: Note, folder: string): boolean {
-  return !folder || n.folder === folder || n.folder.startsWith(`${folder}/`);
-}
-
-export interface FolderNode { path: string; name: string; depth: number; count: number }
-
-/** Árbol plano de carpetas (con sus carpetas padre aunque no tengan notas propias). `count` incluye las subcarpetas. */
-export function folderTree(notes: Note[]): FolderNode[] {
-  const paths = new Set<string>();
-  for (const n of notes) {
-    const parts = cleanFolder(n.folder).split('/').filter(Boolean);
-    for (let i = 1; i <= parts.length; i++) paths.add(parts.slice(0, i).join('/'));
-  }
-  const byParts = (a: string, b: string) => {
-    const x = a.split('/'), y = b.split('/');
-    for (let k = 0; k < Math.min(x.length, y.length); k++) { const c = x[k].localeCompare(y[k], 'es'); if (c) return c; }
-    return x.length - y.length;
-  };
-  const sorted = [...paths].sort(byParts);
-  return sorted.map((path) => {
-    const parts = path.split('/');
-    return { path, name: parts[parts.length - 1], depth: parts.length - 1, count: notes.filter((n) => inFolder(n, path)).length };
-  });
-}
-
-/** Renombra o mueve una carpeta (y todo lo que cuelga de ella). Devuelve solo las notas cambiadas; vacío si no procede. */
-export function renameFolder(notes: Note[], from: string, to: string, now: number): Note[] {
-  const dest = cleanFolder(to);
-  if (!from || dest === from || dest.startsWith(`${from}/`)) return [];
-  return notes.filter((n) => inFolder(n, from)).map((n) => ({ ...n, folder: dest + n.folder.slice(from.length), updatedAt: now }))
-    .map((n) => ({ ...n, folder: n.folder.replace(/^\//, '') }));
 }
 
 /** Etiquetas a partir de lo que escribe el usuario: «salud, #ideas  foco» → [salud, ideas, foco]. */

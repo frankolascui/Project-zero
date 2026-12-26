@@ -10,7 +10,7 @@ import { NowStrip } from './NowStrip';
 import type { StepState } from '../lib/paths';
 import type { Step } from '../types';
 import type { Area, Plan, Practice } from '../types';
-import { isPlanned, practicesOn, timesPracticed } from '../lib/practice';
+import { isPlanned, timesPracticed } from '../lib/practice';
 import { areaPath, flatten } from '../lib/areas';
 import { dayKey } from '../lib/ids';
 import { addDays } from '../lib/plan';
@@ -32,7 +32,6 @@ export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath
 
   if (current) return <PathMap key={current.id} initialStep={open?.step ?? null} plan={plan} goalId={current.id} areas={areas} onPlan={onPlan} onBack={() => setOpen(null)} practices={practices} onPractice={onPractice} onDeletePath={onDeletePath} />;
 
-  const todayCount = practicesOn(practices, dayKey(Date.now())).length;
   const openPath = (id: string, step: string | null) => setOpen({ id, step });
 
   return (
@@ -43,9 +42,11 @@ export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath
             onPlan(p); setCreating(false); openPath(goal.id, null);
           }} />
         : <>
+            <header className="page-head">
+              <h1>Caminos</h1>
+              <button type="button" className="primary small" onClick={() => setCreating(null)}>Nuevo camino</button>
+            </header>
             <NowStrip areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} />
-            <div className="row"><button type="button" className="primary" onClick={() => setCreating(null)}>+ Nuevo camino</button>
-              <span className="muted small">{paths.length} {paths.length === 1 ? 'camino' : 'caminos'} · {todayCount} en Hoy</span></div>
             <BigTree startArea={startArea} areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} onPause={(id, paused) => onPlan(setPathPaused(plan, id, paused))} />
           </>}
     </div>
@@ -136,7 +137,7 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
                 <div className="step-plan">
                 <button type="button" className={isPlanned(practices, chosen.step.id, today) ? 'ghost' : 'teal'} onClick={() => onPractice(chosen.step.id, today)}
                   title={isPlanned(practices, chosen.step.id, today) ? 'Quitar de Hoy' : 'Llevar a Hoy'}>
-                  {isPlanned(practices, chosen.step.id, today) ? 'En Hoy ✓' : 'Practicar hoy'}
+                  {isPlanned(practices, chosen.step.id, today) ? 'En Hoy ✓' : 'Hacer hoy'}
                 </button>
                 <button type="button" className="secondary" onClick={() => onPractice(chosen.step.id, addDays(today, 1))}>
                   {isPlanned(practices, chosen.step.id, addDays(today, 1)) ? 'Mañana ✓' : 'Mañana'}

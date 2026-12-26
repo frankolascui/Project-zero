@@ -15,10 +15,10 @@ interface Props {
 export function NowStrip({ areas, plan, practices, onOpen, onPractice }: Props) {
   const today = dayKey(Date.now());
   const list = activePaths(plan, practices, today);
+  if (!list.length) return null;
   return (
-    <section className={`now${list.length ? '' : ' empty'}`} aria-label="Ahora">
-      <div className="row now-head"><span className="label">Ahora</span><span className="muted small">{list.length ? `${list.length} en curso` : ''}</span></div>
-      {!list.length && <p className="muted small">Nada en curso. Abre un camino y pulsa «Fijar en Ahora»; también entra solo si practicas un paso.</p>}
+    <section className="now" aria-label="Ahora">
+      <div className="row now-head"><span className="label">Ahora</span><span className="muted small">{list.length} en curso</span></div>
       {list.length > 0 && (
         <ul className="now-list">
           {list.map(({ goal, pinned }) => {
@@ -35,7 +35,7 @@ export function NowStrip({ areas, plan, practices, onOpen, onPractice }: Props) 
                   </span>
                 </button>
                 <div className="now-bar" role="progressbar" aria-valuemin={0} aria-valuemax={pr.total} aria-valuenow={pr.done}><span style={{ width: `${pr.total ? (pr.done / pr.total) * 100 : 0}%` }} /></div>
-                {pr.current && <button type="button" className={`small ${inToday ? 'ghost' : 'secondary'}`} onClick={() => onPractice(pr.current!.id, today)}>{inToday ? 'En Hoy ✓' : 'Practicar hoy'}</button>}
+                {pr.current && <button type="button" className={`small ${inToday ? 'ghost' : 'secondary'}`} onClick={() => onPractice(pr.current!.id, today)}>{inToday ? 'En Hoy ✓' : 'Hacer hoy'}</button>}
               </li>
             );
           })}

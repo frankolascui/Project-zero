@@ -1,0 +1,35 @@
+/* Hoy */
+.purpose { width: 280px; text-align: right; background: none; border-color: transparent; color: var(--ink-2); }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+.col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.tasks { list-style: none; margin: 0; padding: 0; }
+.tasks li { display: flex; align-items: center; gap: 12px; }
+.tasks li:not(.small) + li, .tasks + .tasks li:first-child { border-top: 1px solid var(--line); }
+.tasks li.small { padding-bottom: 4px; }
+.task { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+label.task { cursor: pointer; }
+.task > span { display: grid; min-width: 0; }
+.task-title { font-size: 15px; overflow-wrap: anywhere; }
+.task-sub { font-size: 12.5px; color: var(--ink-3); }
+.capture-line { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 12px 0 16px; border: 1px solid var(--line); border-radius: var(--card); background: var(--panel); }
+.capture-line:focus-within { border-color: var(--accent); }
+.capture-line svg { width: 18px; height: 18px; color: var(--ink-3); flex: none; }
+.capture-line input { flex: 1; padding: 0; border: 0; background: none; font-size: 15px; }
+.ring-row { display: flex; align-items: center; gap: 12px; }
+.ring { width: 36px; height: 36px; flex: none; }
+.ring circle { fill: none; stroke-width: 3.5; }
+.ring .track { stroke: var(--line-2); }
+.ring .val { stroke: var(--warn); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.ring .val.ok { stroke: var(--accent); }
+.ring-name { font-weight: 600; }
+/* Datos de Excelsior (solo lectura) */
+.ex-stats { display: flex; gap: 18px; flex-wrap: wrap; }
+.ex-stats b { font-size: 18px; margin-right: 4px; }
+.ex-top3 { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.day-close { border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; display: grid; gap: 2px; }
+.pane > .day-close { max-width: 696px; margin: 24px auto 0; }
+@media (max-width: 1100px) { .dash-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) {
+  .dash > .page-head { display: grid; gap: 4px; }
+  .purpose { width: 100%; text-align: left; padding: 0; }
+}

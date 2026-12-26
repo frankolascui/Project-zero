@@ -168,6 +168,8 @@ export interface Plan {
   systemPaths?: Record<string, SystemPath>;
   /** Lo que estaba mal en el último archivo aplicado; se lo enseña al mentor en estado.json. */
   systemWarnings?: string[];
+  /** Carpetas de notas creadas a mano (así existen aunque estén vacías). Con carpeta de PC no se usa: mandan las del disco. */
+  folders?: string[];
   /** Tu rutina de gym (tabla editable). Vive en el plan, así viaja con la nube. */
   routine?: RoutineRow[];
 }

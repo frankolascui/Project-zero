@@ -35,16 +35,16 @@ export function Routine({ plan, onPlan }: Props) {
 
   return (
     <div className="routine">
-      <div className="chips">
+      {rows.length > 0 && <div className="chips">
         <button type="button" className={`chip${filter === 'todos' ? ' on' : ''}`} onClick={() => setFilter('todos')}>Semana</button>
         <button type="button" className={`chip${filter === 'hoy' ? ' on' : ''}`} onClick={() => setFilter('hoy')}>Hoy</button>
         {DAY_NAMES.map((d, i) => (
           <button key={d} type="button" className={`chip day${filter === i ? ' on' : ''}${i === todayIdx ? ' today' : ''}`} onClick={() => setFilter(i)} title={d}>{d[0]}</button>
         ))}
-      </div>
+      </div>}
 
       {rows.length === 0 && !importing ? (
-        <p className="muted">Aún no hay rutina. Pega tu hoja con «Importar» o añade filas a mano.</p>
+        <p className="muted">Aún no hay rutina. Pega tu hoja de gym o empieza fila a fila.</p>
       ) : (
         <div className="routine-scroll">
           <table className="routine-table">
@@ -72,7 +72,7 @@ export function Routine({ plan, onPlan }: Props) {
 
       <div className="row">
         <button type="button" className="secondary small" onClick={() => save([...rows, emptyRow(filter === 'todos' ? '' : DAY_NAMES[filter === 'hoy' ? todayIdx : filter])])}>+ Fila</button>
-        <button type="button" className="secondary small" onClick={() => { setImporting(!importing); setMsg(''); }}>Importar</button>
+        <button type="button" className={`${rows.length || importing ? 'secondary' : 'primary'} small`} onClick={() => { setImporting(!importing); setMsg(''); }}>{importing ? 'Cancelar' : 'Pegar mi hoja'}</button>
         {rows.length > 0 && <button type="button" className="ghost small" onClick={() => download('rutina.csv', routineToCsv(sortedByDay(rows)), 'text/csv;charset=utf-8')}>Descargar CSV</button>}
         {msg && <span className="muted small">{msg}</span>}
       </div>

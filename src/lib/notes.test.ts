@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { journalFor, newNote, parseTags, plainText, searchNotes, sortNotes, upsertNote, cleanFolder, folderTree, inFolder, renameFolder } from './notes';
+import { journalFor, newNote, parseTags, plainText, searchNotes, sortNotes, upsertNote, cleanFolder } from './notes';
 
 const t = new Date('2026-12-09T15:00:00').getTime();
 
@@ -36,18 +36,12 @@ describe('notas', () => {
     expect(plainText('<p>Hola &amp; adiós</p><p>dos</p>')).toBe('Hola & adiós\ndos');
   });
 
-  it('carpetas: limpia rutas, filtra con subcarpetas y arma el árbol', () => {
+  it('limpia rutas, busca por #etiqueta y el diario nuevo sigue al último', () => {
     expect(cleanFolder(' a // b/ ')).toBe('a/b');
-    const a = newNote('nota', t, { folder: 'Salud' }), b = newNote('nota', t, { folder: 'Salud/Sueño' }), c = newNote('nota', t, { folder: 'Saludable' }), d = newNote('nota', t);
-    expect([a, b, c, d].filter((n) => inFolder(n, 'Salud')).map((n) => n.id)).toEqual([a.id, b.id]);
-    expect(folderTree([a, b, c, d]).map((f) => [f.path, f.depth, f.count])).toEqual([['Salud', 0, 2], ['Salud/Sueño', 1, 1], ['Saludable', 0, 1]]);
-    expect(folderTree([{ ...b }]).map((f) => f.path)).toEqual(['Salud', 'Salud/Sueño']);
-  });
-
-  it('carpetas: renombrar mueve las subcarpetas y no se mete dentro de sí misma', () => {
-    const a = newNote('nota', t, { folder: 'Salud' }), b = newNote('nota', t, { folder: 'Salud/Sueño' }), c = newNote('nota', t, { folder: 'Otra' });
-    expect(renameFolder([a, b, c], 'Salud', 'Vida/Salud', t + 1).map((n) => n.folder)).toEqual(['Vida/Salud', 'Vida/Salud/Sueño']);
-    expect(renameFolder([a, b, c], 'Salud', '', t + 1).map((n) => n.folder)).toEqual(['', 'Sueño']);
-    expect(renameFolder([a, b], 'Salud', 'Salud/Dentro', t)).toEqual([]);
+    const a = newNote('nota', t, { title: 'Meditaciones', tags: ['Libro'] }), b = newNote('nota', t, { title: 'Libro suelto' });
+    expect(searchNotes([a, b], '#libro')).toEqual([a]);
+    expect(searchNotes([a, b], '#libro suelto')).toEqual([]);
+    expect(journalFor([a], t).note.folder).toBe('Diario');
+    expect(journalFor([newNote('diario', t, { day: '2020-01-01', folder: 'Mi diario' })], t).note.folder).toBe('Mi diario');
   });
 });
