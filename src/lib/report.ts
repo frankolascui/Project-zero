@@ -47,7 +47,7 @@ export function weeklyReport({ plan, areas, notes, practices, excelsior, nights,
   if (!metas.length) L.push('- Sin metas activas ni datos que medir.');
   else {
     L.push('| Meta | Esta semana | Base | Objetivo | Tendencia (4 semanas) |', '|---|---|---|---|---|',
-      ...metas.map((m) => `| ${m.name} | ${fmtValue(m.week, m.unit)} | ${fmtValue(m.base, m.unit)} | ${fmtValue(m.target, m.unit)} | ${trendText(m)} |`));
+      ...metas.map((m) => `| ${m.name.replace(/\|/g, '\\|')} | ${fmtValue(m.week, m.unit)} | ${fmtValue(m.base, m.unit)} | ${fmtValue(m.target, m.unit)} | ${trendText(m)} |`));
     L.push('', 'Base = valor inicial de la meta, o la media de las 4 semanas anteriores. Tendencia: de la más antigua a la más reciente.');
   }
   L.push('');
@@ -61,7 +61,7 @@ export function weeklyReport({ plan, areas, notes, practices, excelsior, nights,
     if (d.academy.sessions) L.push(`- Academy: ${d.academy.sessions} ${d.academy.sessions === 1 ? 'repaso' : 'repasos'}, ${d.academy.cards} tarjetas`);
     if (d.sleep.nights) L.push(`- Sueño: ${d.sleep.nights} noches apuntadas${d.sleep.avgMin !== null ? ` · media ${hm(d.sleep.avgMin)}` : ''}${d.sleep.weightFrom !== null ? ` · peso ${d.sleep.weightFrom} → ${d.sleep.weightTo} kg` : ''}`);
     if (d.habits.length) {
-      L.push('', '| Hábito | Hecho | Objetivo |', '|---|---|---|', ...d.habits.map((h) => `| ${h.name} | ${h.done} | ${h.target} |`), '');
+      L.push('', '| Hábito | Hecho | Objetivo |', '|---|---|---|', ...d.habits.map((h) => `| ${h.name.replace(/\|/g, '\\|')} | ${h.done} | ${h.target} |`), '');
     }
     if (d.goals.length) L.push(...d.goals.map((g) => `- ${g.name}: ${g.current}${g.unit ? ` ${g.unit}` : ''} (desde ${g.start}, meta ${g.target})`));
     if (d.quests.closed.length) L.push('', `Misiones cerradas (${d.quests.closed.length}):`, ...d.quests.closed.map((t) => `- ${t}`));
@@ -116,7 +116,7 @@ export function suggestChange(metas: MetaLine[]): string | null {
     .sort((a, b) => a.p - b.p)[0];
   if (!worst) return null;
   const { m } = worst;
-  return `«${m.name}» va al ${Math.round(worst.p * 100)} % (${fmtValue(m.week, m.unit)} de ${fmtValue(m.target, m.unit)}). Prueba un solo cambio ahí: ${m.week === null || m.week === 0 ? 'empieza con la versión más pequeña' : 'añade una sesión más'} y revísalo el domingo.`;
+  return `«${m.name}» va al ${Math.round(worst.p * 100)} % (${fmtValue(m.week, m.unit)} de ${fmtValue(m.target, m.unit)}). Prueba un solo cambio ahí: ${m.scale === 'base' || m.unit === '%' ? 'elige la acción más pequeña que lo mueva' : !m.week ? 'empieza con la versión más pequeña' : 'añade una sesión más'} y revísalo el domingo.`;
 }
 
 export const reportFileName = (week: string) => `Informe semanal ${week}.md`;

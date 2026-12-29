@@ -1,5 +1,5 @@
 // Editor de una nota, estilo documento: título, cuerpo con formato, etiquetas y ámbitos. Guarda solo mientras escribes.
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { EditorContent, Extension, InputRule, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extension-placeholder';
@@ -168,8 +168,8 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
     else editor.chain().focus().setLink({ href: url.trim() }).run();
   };
 
-  const btn = (label: string, active: boolean | undefined, run: () => void, title: string) => (
-    <button type="button" className={`tool${active ? ' on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={run} title={title}>{label}</button>
+  const btn = (label: ReactNode, active: boolean | undefined, run: () => void, title: string) => (
+    <button type="button" className={`tool${active ? ' on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={run} title={title} aria-label={title} aria-pressed={!!active}>{label}</button>
   );
   const ch = () => editor!.chain().focus();
 
@@ -210,11 +210,11 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
           {btn('I', s?.italic, () => ch().toggleItalic().run(), 'Cursiva (Ctrl+I)')}
           {btn('H1', s?.h1, () => ch().toggleHeading({ level: 1 }).run(), 'Título')}
           {btn('H2', s?.h2, () => ch().toggleHeading({ level: 2 }).run(), 'Subtítulo')}
-          {btn('•', s?.bullet, () => ch().toggleBulletList().run(), 'Lista')}
-          {btn('1.', s?.ordered, () => ch().toggleOrderedList().run(), 'Lista numerada')}
-          {btn('☐', s?.task, () => ch().toggleTaskList().run(), 'Tareas')}
-          {btn('❝', s?.quote, () => ch().toggleBlockquote().run(), 'Cita')}
-          {btn('↗', s?.link, setLink, 'Enlace')}
+          {btn(<Icon name="vinetas" />, s?.bullet, () => ch().toggleBulletList().run(), 'Lista')}
+          {btn(<Icon name="numeros" />, s?.ordered, () => ch().toggleOrderedList().run(), 'Lista numerada')}
+          {btn(<Icon name="tarea" />, s?.task, () => ch().toggleTaskList().run(), 'Tareas')}
+          {btn(<Icon name="cita" />, s?.quote, () => ch().toggleBlockquote().run(), 'Cita')}
+          {btn(<Icon name="enlace" />, s?.link, setLink, 'Enlace')}
         </div>
       )}
       <div className="doc-body-wrap" onClick={onDocClick}>

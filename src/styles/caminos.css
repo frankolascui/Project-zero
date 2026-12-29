@@ -185,7 +185,6 @@
 .bt-area-row.on { color: var(--ink); background: rgba(255, 255, 255, .09); }
 .bt-row-bar { grid-column: 1 / -1; margin-top: 4px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .bt-row-bar i { display: block; height: 100%; background: hsl(var(--h, 0) var(--s, 0%) 62%); }
-.bt-line { --h: 0; }
 .bt-side-head { display: flex; align-items: center; gap: 12px; }
 .bt-big-ico { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid hsl(var(--h) var(--s) 62%); flex: none; }
 .bt-side-name { display: block; font-size: 18px; }

@@ -10,6 +10,14 @@ export class PlanConflict extends Error {
   }
 }
 
+/** Se guardó una parte: `failed` = las notas que no se pudieron escribir; `newer` = las que ya habían cambiado fuera. */
+export class PartialSave extends Error {
+  constructor(message: string, public failed: string[], public newer: Note[]) {
+    super(message);
+    this.name = 'PartialSave';
+  }
+}
+
 const stamp = (now: number) =>
   new Date(now).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 
