@@ -27,7 +27,7 @@ describe('informe semanal', () => {
     const md = weeklyReport({ plan: p2, areas: [], notes: [], practices: [], excelsior: ex, week });
     expect(md).toContain('| Meta | Esta semana | Base | Objetivo | Tendencia (4 semanas) |');
     expect(md).toContain('| Bajar peso | 78 kg | 80 kg | 75 kg |');
-    expect(md).toContain('| Dormir | 1 veces | ');
+    expect(md).toContain('| Dormir | 1 vez | ');
     expect(md).toContain('## 1 cambio para la semana');
     expect(md).toContain('- Tu cambio: dormir antes');
     expect(md).toContain('Lo que muestran los datos: «Dormir»');

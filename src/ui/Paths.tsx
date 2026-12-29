@@ -5,6 +5,7 @@ import { useBackClose } from '../lib/back';
 import { clampXp } from '../lib/practice';
 import { useNoteLinks } from './NoteLinks';
 import { Icon } from './Icon';
+import { Menu, under, type MenuAt } from './Menu';
 import { BigTree } from './BigTree';
 import { NowStrip } from './NowStrip';
 import type { StepState } from '../lib/paths';
@@ -91,8 +92,20 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
   const today = dayKey(Date.now());
   const chosen = states.find((x) => x.step.id === sel);
   const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
   useBackClose(true, onBack);
   useBackClose(editing, () => setEditing(false));
+  const remove = () => {
+    if (!window.confirm(`¿Borrar el camino «${goal.title}» y su progreso?`)) return;
+    onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId) });
+    onDeletePath(goalId);
+    onBack();
+  };
+  const actions: MenuAt['items'] = [
+    { label: 'Editar camino', icon: 'lapiz', run: () => setEditing(true) },
+    null,
+    { label: 'Borrar camino', icon: 'papelera', danger: true, run: remove },
+  ];
   if (editing) return <PathEditor plan={plan} goalId={goalId} areas={areas} onPlan={onPlan} onDone={() => setEditing(false)} />;
 
   return (
@@ -102,14 +115,8 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
         <span className="spacer" />
         {pr.current && <button type="button" className="ghost small" onClick={() => onPlan(updatePath(plan, goalId, { pinned: !goal.pinned }))}
           title="Lo que fijas aparece arriba, en «Ahora»">{goal.pinned ? 'Quitar de Ahora' : 'Fijar en Ahora'}</button>}
-        <button type="button" className="ghost small" onClick={() => setEditing(true)}>Editar camino</button>
-        <button type="button" className="ghost small danger" onClick={() => {
-          if (window.confirm(`¿Borrar el camino «${goal.title}» y su progreso?`)) {
-            onPlan({ ...plan, goals: plan.goals.filter((g) => g.id !== goalId), steps: plan.steps.filter((s) => s.goalId !== goalId) });
-            onDeletePath(goalId);
-            onBack();
-          }
-        }}>Borrar camino</button>
+        <button type="button" className="icon" aria-label="Acciones del camino" onClick={(e) => setMenu({ ...under(e.currentTarget), title: goal.title, items: actions })}><Icon name="puntos" /></button>
+        {menu && <Menu at={menu} onClose={() => setMenu(null)} />}
       </div>
       <header className="path-head">
         <span className="label">{goal.areaId ? areaPath(areas, goal.areaId) : 'Sin ámbito'}</span>

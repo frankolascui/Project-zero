@@ -20,6 +20,9 @@ Lema: **de metas a acciones prácticas del día**. Una meta a un año se descomp
 - Lo borrado va a la **Papelera** (`.papelera/`), con «Deshacer» al momento. Con carpeta en el PC, se recupera desde el disco.
 - Mover una nota dentro de una carpeta con nombre de ámbito le añade ese ámbito.
 - Mover, renombrar o borrar no reescribe el texto de un archivo de Obsidian: sus tablas, propiedades y adjuntos quedan igual. Si editas uno con algo que la app no sabe escribir, el original se guarda antes en `.papelera`.
+- Al editar, solo se reescriben los párrafos que cambias. Al renombrar, los `[[enlaces]]` de las otras notas la siguen.
+- Si una nota cambia a la vez en la app y en Obsidian, se quedan las dos versiones: la de fuera y una «copia en conflicto» con la tuya.
+- Si no se puede guardar, la app avisa y lo reintenta cada 10 s. Si no puede abrir la carpeta, lo dice y no muestra una app vacía.
 - Al mover o borrar una carpeta del PC solo se tocan sus notas `.md`; otros archivos se quedan donde estaban.
 
 ## Sistema Straight Seven

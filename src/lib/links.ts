@@ -1,6 +1,7 @@
 // Enlaces entre notas estilo Obsidian. En el HTML, un enlace interno es <a href="#nota/ID">texto</a>:
 // apunta al id, así que renombrar una nota no lo rompe. Los [[Título]] importados se convierten aquí.
 import type { Note } from '../types';
+import { linkName } from './mdname';
 
 export const NOTE_HREF = '#nota/';
 export const noteHref = (id: string) => `${NOTE_HREF}${encodeURIComponent(id)}`;
@@ -37,6 +38,9 @@ export function suggestNotes(notes: Note[], query: string, exclude: string | nul
   return [...starts, ...has].slice(0, max);
 }
 
+const unesc = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+/** Cómo se busca el destino de un [[enlace]]: sin mayúsculas ni «.md». */
+export const linkKey = (s: string) => s.trim().replace(/\.md$/i, '').toLowerCase();
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
@@ -55,20 +59,36 @@ export function resolveWikiLinks(html: string, byTitle: Map<string, string>): st
     if (skip > 0) return part;
     return part.replace(/(!?)\[\[([^[\]|#\n]+)(?:#[^[\]|\n]*)?(?:\|([^[\]\n]+))?\]\]/g, (all, bang: string, target: string, alias?: string) => {
       if (bang) return all; // ![[adjunto]]: se queda como texto
-      const id = byTitle.get(target.trim().toLowerCase());
+      const id = byTitle.get(linkKey(unesc(target)));
       return id ? `<a href="${noteHref(id)}">${esc((alias ?? target).trim())}</a>` : all;
     });
   }).join('');
 }
 
-export const titleIndex = (notes: Note[]) => {
+/**
+ * Nombre → id de nota. Vale lo mismo que en Obsidian: la ruta («Libros/Meditaciones»), el nombre del archivo (en el diario,
+ * la fecha) y, además, el título. `pathOf`: ruta real del archivo, si la hay.
+ */
+export const titleIndex = (notes: Note[], pathOf: (id: string) => string | undefined = () => undefined) => {
   const m = new Map<string, string>();
-  for (const n of notes.slice().sort((a, b) => a.createdAt - b.createdAt)) {
-    const k = n.title.trim().toLowerCase();
-    if (k && !m.has(k)) m.set(k, n.id);
-  }
+  const add = (name: string, id: string) => { const k = linkKey(name); if (k && !m.has(k)) m.set(k, id); };
+  const list = notes.slice().sort((a, b) => a.createdAt - b.createdAt)
+    .map((n) => { const path = pathOf(n.id)?.replace(/\.md$/i, ''); return { n, path, base: path?.split('/').pop() ?? linkName(n) }; });
+  for (const { n, path, base } of list) add(path ?? (n.folder ? `${n.folder}/${base}` : base), n.id);
+  for (const { n, base } of list) add(base, n.id);
+  for (const { n } of list) add(n.title, n.id);
   return m;
 };
+
+/** Cambia el destino de los [[enlaces]] de un texto Markdown y deja lo demás letra por letra (no toca el código). */
+export function retarget(md: string, to: (target: string) => string | null): string {
+  const code = '^[ \\t>]*(`{3,}|~{3,})[^\\n]*\\n[\\s\\S]*?(?:^[ \\t>]*\\1|(?![\\s\\S]))|```[\\s\\S]*?```|`[^`\\n]*`';
+  const link = '\\[\\[([^[\\]|#\\n\\\\]+)(?=(?:#[^[\\]|\\n]*)?(?:\\\\?\\|[^[\\]\\n]*)?\\]\\])';
+  return md.replace(new RegExp(`${code}|${link}`, 'gm'), (all, _fence, target?: string) => {
+    const next = target === undefined ? null : to(target);
+    return next === null ? all : `[[${next}`;
+  });
+}
 
 /** Convierte los [[ ]] de todas las notas. Devuelve solo las que cambiaron. */
 export function resolveAll(notes: Note[], now: number): Note[] {

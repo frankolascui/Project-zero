@@ -37,14 +37,26 @@ export async function vaultReady(dir: Dir): Promise<boolean> {
   try { return (await dir.queryPermission?.({ mode: 'readwrite' })) === 'granted'; } catch { return false; }
 }
 
-/** Escribe `Informes SSS/<nombre>` en el vault. `ask` pide permiso (solo desde un clic). Devuelve false si no pudo. */
-export async function writeToVault(dir: Dir, name: string, text: string, ask: boolean): Promise<boolean> {
+/**
+ * Escribe `Informes SSS/<nombre>` en el vault. `ask` pide permiso (solo desde un clic). Devuelve false si no pudo.
+ * `was`: la versión anterior que escribió la app. Si el archivo ya no es esa, lo has editado tú: se copia antes a `.papelera`.
+ */
+export async function writeToVault(dir: Dir, name: string, text: string, ask: boolean, was?: string): Promise<boolean> {
   try {
     let perm = await dir.queryPermission?.({ mode: 'readwrite' });
     if (perm !== 'granted' && ask) perm = await dir.requestPermission?.({ mode: 'readwrite' });
     if (perm !== 'granted') return false;
     const sub = await dir.getDirectoryHandle('Informes SSS', { create: true });
     const file = await sub.getFileHandle(name, { create: true });
+    const old = await (await file.getFile()).text();
+    if (old === text) return true;
+    if (old && old !== was) {
+      const trash = await (await dir.getDirectoryHandle('.papelera', { create: true })).getDirectoryHandle('Informes SSS', { create: true });
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+      const copy = await (await trash.getFileHandle(`${name.replace(/\.md$/, '')} ${stamp}.md`, { create: true })).createWritable();
+      await copy.write(old);
+      await copy.close();
+    }
     const w = await file.createWritable();
     await w.write(text);
     await w.close();

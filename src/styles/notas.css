@@ -89,6 +89,7 @@ textarea.doc-title { min-height: 0; max-height: none; overflow: hidden; resize: 
 .toolbar { display: flex; gap: 2px; flex-wrap: wrap; position: sticky; top: 0; z-index: 1; padding: 6px 0; margin-left: -6px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .doc.bare .toolbar { position: static; background: none; }
 .tool { min-height: 28px; min-width: 30px; padding: 0 7px; background: none; border-color: transparent; color: var(--ink-3); font-size: 13px; }
+.tool svg { width: 16px; height: 16px; }
 .tool.on { color: var(--accent); background: var(--accent-dim); }
 .doc-body .tiptap { outline: none; min-height: 45vh; font-size: 16px; line-height: 1.7; overflow-wrap: anywhere; }
 .doc.bare .tiptap { min-height: 140px; font-size: 15px; }
