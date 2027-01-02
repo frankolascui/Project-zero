@@ -177,7 +177,7 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
     else if (id === 'lista') c.toggleBulletList().run();
     else if (id === 'numeros') c.toggleOrderedList().run();
     else if (id === 'tareas') c.toggleTaskList().run();
-    else if (id === 'cita') c.toggleBlockquote().run();
+    else if (id === 'cita') (editor.isActive('listItem') || editor.isActive('taskItem') ? c.clearNodes() : c).toggleBlockquote().run();
     else if (id === 'codigo') c.setCodeBlock().run();
     else if (id === 'separador') c.setHorizontalRule().run();
     else c.insertContent('[[').run();
@@ -189,7 +189,9 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
     if (empty || !e.isFocused || !e.state.doc.textBetween(from, to).trim()) { setFloat(null); return; }
     const a = e.view.coordsAtPos(from), box = (e.view.dom.closest('.doc') as HTMLElement | null)?.getBoundingClientRect();
     if (!box) return;
-    setFloat({ left: Math.max(0, Math.min(a.left - box.left, box.width - 340)), top: a.top - box.top - 46 });
+    // Encima de la selección; si su principio no se ve, debajo del final, y siempre dentro de la pantalla.
+    const y = a.top >= 54 ? a.top - 46 : e.view.coordsAtPos(to).bottom + 6;
+    setFloat({ left: Math.max(0, Math.min(a.left - box.left, box.width - 340)), top: Math.max(8, Math.min(y, window.innerHeight - 56)) - box.top });
   }
   // Mientras arrastras para seleccionar, los botones esperan a que sueltes.
   useEffect(() => {

@@ -53,12 +53,12 @@ export function MainPaths({ areas, plan, practices, onPlan, onOpen, onPractice, 
           <summary>Más caminos <span className="muted">{rest.length}</span></summary>
           <ul>
             {rest.map((g) => {
-              const pr = pathProgress(plan, g.id), done = g.status === 'cumplida' || !pr.current;
+              const pr = pathProgress(plan, g.id), done = g.status === 'cumplida' || (pr.total > 0 && !pr.current);
               return (
                 <li key={g.id} style={style(g)}>
                   <button type="button" className="row-open" onClick={() => onOpen(g.id, pr.current?.id ?? null)}><span><i className="mp-dot" aria-hidden="true" />{g.title}</span>
                     <em>{done ? 'Cumplido' : `${g.status === 'pausada' ? 'En pausa · ' : ''}${pr.done} de ${pr.total}`}</em></button>
-                  {!done && <button type="button" className="ghost small" title="Sale entre los principales" onClick={() => onPlan(makeMain(plan, g.id, main))}>Hacer principal</button>}
+                  {!done && pr.current && <button type="button" className="ghost small" title="Sale entre los principales" onClick={() => onPlan(makeMain(plan, g.id, main))}>Hacer principal</button>}
                 </li>
               );
             })}
