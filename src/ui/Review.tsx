@@ -28,6 +28,7 @@ export function ReviewView({ plan, areas, practices, excelsior, nights, onChange
   const metas = metaLines({ plan, areas, practices, excelsior, nights, week });
   const suggestion = suggestChange(metas);
   const paths = plan.goals.filter((g) => g.path && g.status === 'activa');
+  const idle = paths.filter((g) => !metas.some((m) => m.group === 'meta' && m.name === g.title));
   const prevWeek = addDays(week, -7);
   const prevChange = reviewOf(plan, prevWeek)?.change ?? reviewOf(plan, prevWeek)?.adjust ?? excelsiorReview(excelsior, prevWeek)?.change;
 
@@ -82,7 +83,8 @@ export function ReviewView({ plan, areas, practices, excelsior, nights, onChange
                 </tr>))}</tbody>
             </table>
           </div>
-        ) : <p className="muted small">Sin metas activas ni datos que medir esta semana.</p>}
+        ) : !idle.length && <p className="muted small">Sin metas activas ni datos que medir esta semana.</p>}
+        {idle.length > 0 && <p className="small"><span className="muted">Sin practicar: </span>{idle.map((g) => g.title).join(' · ')}</p>}
         {suggestion && <p className="small"><span className="muted">1 cambio sugerido: </span>{suggestion}</p>}
       </div>
 

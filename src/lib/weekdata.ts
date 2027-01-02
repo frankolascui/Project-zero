@@ -160,10 +160,13 @@ export function trendArrow(m: MetaLine): '↑' | '↓' | '=' | '' {
   return Math.abs(m.week - last) < 1e-9 ? '=' : m.week > last ? '↑' : '↓';
 }
 
+const ONE: Record<string, string> = { veces: 'vez', prácticas: 'práctica', acciones: 'acción', tarjetas: 'tarjeta', misiones: 'misión' };
+
 export function fmtValue(v: number | null, unit: string): string {
   if (v === null) return '—';
   if (unit === 'min') return hm(v);
   const r = Math.round(v * 10) / 10;
+  if (r === 1) unit = ONE[unit] ?? unit;
   return `${String(r).replace('.', ',')}${unit && unit !== '%' ? ` ${unit}` : unit === '%' ? ' %' : ''}`;
 }
 
@@ -221,5 +224,6 @@ export function metaLines({ plan, practices, excelsior, nights, week }: MetaInpu
     series('Energía media', '/5', (d) => { const v = d.close.map((c) => c.energy).filter((x): x is number => !!x); return v.length ? avg(v) : null; });
     series('Ánimo medio', '/5', (d) => { const v = d.close.map((c) => c.mood).filter((x): x is number => !!x); return v.length ? avg(v) : null; });
   }
-  return out.filter((m) => m.week !== null || m.trend.some((t) => t !== null));
+  // Un camino sin nada planeado ni hecho en cinco semanas no es una medida: solo llenaría la tabla de rayas.
+  return out.filter((m) => m.trend.some((t) => t !== null) || (m.scale === 'base' ? m.week !== null : !!m.week || (m.week === 0 && m.target !== null)));
 }

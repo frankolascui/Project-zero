@@ -22,8 +22,9 @@ export function useReportAuto(a: AutoArgs) {
     if (!due) return;
     const { plan, areas, notes, practices, excelsior, nights, onPlan } = latest.current;
     const md = weeklyReport({ plan, areas, notes, practices, excelsior, nights, week });
+    const was = reportOf(plan, week)?.md;
     onPlan(saveReport(plan, week, md, Date.now()));
-    savedVault().then(async (dir) => { if (dir && await vaultReady(dir)) await writeToVault(dir, reportFileName(week), md, false); });
+    savedVault().then(async (dir) => { if (dir && await vaultReady(dir)) await writeToVault(dir, reportFileName(week), md, false, was); });
   }, [due, week]);
 }
 
@@ -41,7 +42,7 @@ export function ReportCard({ plan, full = false, onReview, reviewDue = false }: 
   const toVault = async (name: string, md: string) => {
     const dir = await savedVault();
     if (!dir) { setMsg('Elige primero tu carpeta en Ajustes → Carpeta de notas.'); return; }
-    setMsg((await writeToVault(dir, name, md, true)) ? `Guardado en «${dir.name}/Informes SSS».` : 'No se pudo escribir en la carpeta. Vuelve a elegirla.');
+    setMsg((await writeToVault(dir, name, md, true, md)) ? `Guardado en «${dir.name}/Informes SSS».` : 'No se pudo escribir en la carpeta. Vuelve a elegirla.');
   };
 
   if (!rep && !full && !onReview) return null;

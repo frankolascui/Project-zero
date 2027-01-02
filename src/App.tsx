@@ -19,7 +19,7 @@ import { NoteLinksCtx, type NoteLinksApi } from './ui/NoteLinks';
 import { resolveAll } from './lib/links';
 import { GraphView } from './ui/Graph';
 import { DEFAULT_GRAPH, type GraphOptions } from './lib/graph';
-import { conflictCopy, PlanConflict } from './lib/sync';
+import { conflictCopy, PartialSave, PlanConflict } from './lib/sync';
 import { dayKey } from './lib/ids';
 import { Dashboard } from './ui/Dashboard';
 import { Icon } from './ui/Icon';
@@ -59,9 +59,10 @@ const FOLD_FLAG = 'pz:nav-folded';
 type MakeBase = (withNotes: boolean) => Store;
 const isFolder = (s: Store | null): s is FolderStore => !!s && 'rescan' in s;
 const SAVE_DELAY = 700;
+const RETRY_DELAY = 10_000;
 
 export function App() {
-  const [boot, setBoot] = useState<'loading' | 'login' | 'folder' | 'ready'>('loading');
+  const [boot, setBoot] = useState<'loading' | 'login' | 'folder' | 'ready' | 'error'>('loading');
   /** Carpeta guardada que espera un clic para volver a dar permiso (el navegador lo quita al cerrarse). */
   const [gate, setGate] = useState<VaultDir | null>(null);
   const makeBase = useRef<MakeBase>(() => localStore());
@@ -136,9 +137,9 @@ export function App() {
       setBoot('ready');
       loadPractices(s);
     } catch (e) {
+      // Sin tus datos no se abre una app vacía: parecería que se han borrado y se podría escribir encima.
       setStatus((e as Error).message);
-      setStore(s);
-      setBoot('ready');
+      setBoot('error');
     }
   }, [loadPractices]);
 
@@ -193,11 +194,32 @@ export function App() {
 
   /** Notas que solo cambiaron de sitio desde que se cargaron, con la fecha que tenían. */
   const placedAt = useRef(new Map<string, number>());
-  const flush = useCallback(async () => {
+  const flushNow = useRef<() => void>(() => {});
+  /** Lo que se está escribiendo ahora mismo: ya no está en `pending`, pero aún no está en el disco. */
+  const inFlight = useRef(new Set<Note[]>());
+  const unsaved = (id: string) => pending.current.has(id) || [...inFlight.current].some((b) => b.some((n) => n.id === id));
+  /**
+   * Llegan versiones de fuera. Si mientras tanto has escrito en esa nota, manda la de fuera y la tuya queda como copia
+   * en conflicto: nunca se pisa una con otra. Devuelve lo que hay que mostrar.
+   */
+  const clash = (theirs: Note[]): Note[] => theirs.flatMap((t) => {
+    const mine = pending.current.get(t.id);
+    if (!mine) return [t];
+    pending.current.delete(t.id);
+    const at = placedAt.current.get(t.id);
+    const c = at === undefined ? conflictCopy(mine, t, Date.now()) : rebased(mine, t, at); // solo la habías movido
+    if (!c) return [t];
+    pending.current.set(c.id, c);
+    if (!timer.current) timer.current = setTimeout(() => flushNow.current(), SAVE_DELAY);
+    return c.id === t.id ? [c] : [t, c];
+  });
+  const runFlush = useCallback(async () => {
     if (!store || !pending.current.size) return;
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     let batch = [...pending.current.values()];
     pending.current.clear();
+    const flying = batch;
+    inFlight.current.add(flying);
     setStatus('saving');
     try {
       const moved = batch.filter((n) => placedAt.current.has(n.id));
@@ -205,35 +227,57 @@ export function App() {
         const theirs = new Map((await store.freshNotes(moved.map((n) => n.id))).map((n) => [n.id, n]));
         const merged = moved.flatMap((n) => { const t = theirs.get(n.id), r = t ? rebased(n, t, placedAt.current.get(n.id) ?? 0) : n; return r === n ? [] : [r]; });
         batch = merged.reduce(upsertNote, batch);
-        const show = merged.filter((n) => !pending.current.has(n.id));
+        const show = clash(merged);
         if (show.length) setData((d) => ({ ...d, notes: show.reduce(upsertNote, d.notes) }));
       }
-      const newer = await store.saveNotes(batch);
+      let newer: Note[], partial: PartialSave | null = null;
+      try { newer = await store.saveNotes(batch); }
+      catch (e) { if (!(e instanceof PartialSave)) throw e; partial = e; newer = e.newer; }
+      if (isFolder(store)) {
+        const up = store.takeRelinked().filter((n) => !pending.current.has(n.id));
+        if (up.length) setData((d) => ({ ...d, notes: d.notes.map((x) => { const u = up.find((n) => n.id === x.id); return u ? { ...x, html: u.html } : x; }) }));
+      }
+      for (const n of batch) if (partial?.failed.includes(n.id) && !pending.current.has(n.id)) pending.current.set(n.id, n);
       for (const n of moved) if (!pending.current.has(n.id)) placedAt.current.delete(n.id);
       if (newer.length) {
         // En la nube había una versión más nueva: manda esa y la tuya se conserva como copia aparte.
         const now = Date.now();
         const copies = newer.flatMap((theirs) => {
-          const mine = batch.find((n) => n.id === theirs.id);
+          // Si seguiste escribiendo mientras se guardaba, tu versión es esa, y no puede volver a escribirse encima.
+          const mine = pending.current.get(theirs.id) ?? batch.find((n) => n.id === theirs.id);
+          pending.current.delete(theirs.id);
           const c = mine ? conflictCopy(mine, theirs, now) : null;
           return c ? [c] : [];
         });
         setData((d) => ({ ...d, notes: [...copies, ...newer].reduce(upsertNote, d.notes) }));
+        for (const c of copies) pending.current.set(c.id, c); // hasta que estén guardadas
         if (copies.length) await store.saveNotes(copies);
+        for (const c of copies) if (pending.current.get(c.id) === c) pending.current.delete(c.id);
+        if (partial) throw partial;
         setStatus(copies.length
-          ? `${copies.length === 1 ? 'Una nota cambió' : `${copies.length} notas cambiaron`} en otro dispositivo. Se cargó la versión más nueva y la tuya quedó como «copia en conflicto».`
+          ? `${copies.length === 1 ? 'Una nota cambió' : `${copies.length} notas cambiaron`} fuera de esta ventana. Se cargó la versión más nueva y la tuya quedó como «copia en conflicto».`
           : 'ok');
         return;
       }
+      if (partial) throw partial;
       setStatus(pending.current.size ? 'saving' : 'ok');
     } catch (e) {
-      for (const n of batch) if (!pending.current.has(n.id)) pending.current.set(n.id, n);
-      setStatus(`No se pudo guardar: ${(e as Error).message}`);
-    }
+      if (!(e instanceof PartialSave)) for (const n of batch) if (!pending.current.has(n.id)) pending.current.set(n.id, n);
+      setStatus(`No se pudo guardar: ${(e as Error).message.replace(/\.$/, '')}. Se reintenta solo.`);
+      if (!timer.current) timer.current = setTimeout(() => flushNow.current(), RETRY_DELAY);
+    } finally { inFlight.current.delete(flying); }
   }, [store]);
+  const flushing = useRef<Promise<void>>(Promise.resolve());
+  /** En carpeta, un guardado detrás de otro. En la nube no se espera: al cerrar la pestaña tiene que salir ya. */
+  const flush = useCallback(() => {
+    if (!isFolder(store)) return runFlush();
+    return (flushing.current = flushing.current.then(runFlush, runFlush));
+  }, [store, runFlush]);
+  flushNow.current = flush;
 
   const planTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestPlan = useRef<Plan | null>(null);
+  const savePlanAgain = useRef<() => void>(() => {});
   const savePlanNow = useCallback(async () => {
     if (planTimer.current) { clearTimeout(planTimer.current); planTimer.current = null; }
     const p = latestPlan.current;
@@ -248,9 +292,13 @@ export function App() {
         latestPlan.current = null;
         setData((d) => ({ ...d, plan: { ...e.plan, excelsior: d.plan.excelsior ?? e.plan.excelsior } }));
         setStatus('El plan cambió en otro dispositivo. Se cargó la versión más nueva: repite tu último cambio.');
-      } else setStatus(`No se pudo guardar el plan: ${(e as Error).message}`);
+      } else {
+        setStatus(`No se pudo guardar el plan: ${(e as Error).message.replace(/\.$/, '')}. Se reintenta solo.`);
+        if (!planTimer.current) planTimer.current = setTimeout(() => savePlanAgain.current(), RETRY_DELAY);
+      }
     }
   }, [store]);
+  savePlanAgain.current = savePlanNow;
 
   // Guardar al ocultar la pestaña (cambiar de app en el móvil, cerrar, bloquear): es el último momento seguro.
   // Al volver, se mira si otro dispositivo cambió el plan mientras tanto.
@@ -275,12 +323,12 @@ export function App() {
       if (!isFolder(store) || Date.now() - lastScan < 1500) return;
       lastScan = Date.now();
       await flush(); // antes de releer: así un cambio de fuera se detecta como conflicto y no se pisa
-      const { changed, removed } = await store.rescan().catch(() => ({ changed: [], removed: [] as string[] }));
+      const { changed, removed } = await store.rescan(unsaved).catch(() => ({ changed: [], removed: [] as string[] }));
       setDiskFolders(store.folders());
-      const mine = changed.filter((n) => !pending.current.has(n.id));
-      if (!mine.length && !removed.length) return;
-      setData((d) => ({ ...d, notes: mine.reduce(upsertNote, d.notes.filter((n) => !removed.includes(n.id))) }));
-      if (removed.length) setSelectedId((cur) => (cur && removed.includes(cur) ? null : cur));
+      if (!changed.length && !removed.length) return;
+      const show = clash(changed), out = removed.filter((id) => !unsaved(id));
+      setData((d) => ({ ...d, notes: show.reduce(upsertNote, d.notes.filter((n) => !out.includes(n.id))) }));
+      if (out.length) setSelectedId((cur) => (cur && out.includes(cur) ? null : cur));
     };
     window.addEventListener('focus', onFocus);
     const warn = (e: BeforeUnloadEvent) => {
@@ -470,7 +518,11 @@ export function App() {
     await flush();
     const ids = new Set(ns.map((n) => n.id));
     setData((d) => ({ ...d, notes: d.notes.filter((x) => !ids.has(x.id)) }));
-    for (const n of ns) await store.deleteNote(n.id).catch((e) => setStatus((e as Error).message));
+    for (const n of ns) {
+      // Un guardado pendiente la volvería a crear; si no se puede borrar, sigue en la lista.
+      try { await store.deleteNote(n.id); pending.current.delete(n.id); }
+      catch (e) { setData((d) => ({ ...d, notes: upsertNote(d.notes, n) })); setStatus(`No se pudo borrar «${n.title || 'Sin título'}»: ${(e as Error).message}`); }
+    }
   };
 
   const deleteNote = async (n: Note) => {
@@ -516,9 +568,16 @@ export function App() {
     },
     moveNote: moveOne,
     removeNote: deleteNote,
-    renameNote: (n, title) => changeNotes([{ ...n, title, updatedAt: Date.now() }]),
+    renameNote: (n, title) => { placedAt.current.delete(n.id); changeNotes([{ ...n, title, updatedAt: Date.now() }]); },
     pickFor: setPalette,
     newNote: (folder) => createNew(folder),
+    favs: data.plan.favs ?? [],
+    toggleFav: (id) => {
+      const plan = latest.current.plan, favs = plan.favs ?? [];
+      // Una nota nueva sin escribir aún no existe: no se puede fijar.
+      if (!favs.includes(id) && !latest.current.notes.some((n) => n.id === id)) { tell('Escribe algo antes de añadirla a favoritos.'); return; }
+      changePlan({ ...plan, favs: favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id] });
+    },
   };
 
   const capture = (text: string) => changeNotes([newNote('idea', Date.now(), { folder: INBOX, title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })]);
@@ -574,11 +633,12 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
-      if (e.key.toLowerCase() === 'b') { e.preventDefault(); toggleFold(); return; }
+      const writing = !!(e.target as HTMLElement | null)?.closest('[contenteditable="true"]');
+      if (e.key.toLowerCase() === 'b') { if (writing) return; e.preventDefault(); toggleFold(); return; } // dentro del editor es negrita
       if (e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette('ir'); return; }
       if (e.key.toLowerCase() === 'i') {
         // Dentro del editor, Ctrl+I sigue siendo cursiva.
-        if ((e.target as HTMLElement | null)?.closest('[contenteditable="true"]')) return;
+        if (writing) return;
         e.preventDefault(); setCapturing(true); return;
       }
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
@@ -597,6 +657,19 @@ export function App() {
     <FolderGate name={gate.name}
       onOpen={async () => { if (await askVault(gate)) { setBoot('loading'); start(folderStore(gate as unknown as DirLike, makeBase.current(false), !!localStorage.getItem(MIRROR_FLAG)), userId ?? undefined); } }}
       onSkip={() => { localStorage.removeItem(FOLDER_FLAG); setBoot('loading'); start(makeBase.current(true), userId ?? undefined); }} />
+  );
+  if (boot === 'error') return (
+    <main className="login">
+      <div className="login-box">
+        <h1>No se han podido abrir tus notas</h1>
+        <p className="muted">{status}</p>
+        <p className="muted">No se ha borrado ni cambiado nada.</p>
+        <button type="button" className="primary" autoFocus onClick={() => location.reload()}>Reintentar</button>
+        {localStorage.getItem(FOLDER_FLAG) && <button type="button" className="ghost" onClick={() => {
+          if (window.confirm('Se desconecta la carpeta en este navegador. Tus archivos no se tocan. ¿Seguir?')) { localStorage.removeItem(FOLDER_FLAG); location.reload(); }
+        }}>Desconectar carpeta</button>}
+      </div>
+    </main>
   );
   if (boot === 'login') return <Login onLocal={() => { localStorage.setItem(LOCAL_FLAG, '1'); start(localStore()); }} />;
 

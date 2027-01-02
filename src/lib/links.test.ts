@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backlinks, linkTargets, noteHref, resolveAll, resolveWikiLinks, suggestNotes, titleIndex, wikiQuery } from './links';
+import { backlinks, linkTargets, noteHref, resolveAll, resolveWikiLinks, retarget, suggestNotes, titleIndex, wikiQuery } from './links';
 import { newNote } from './notes';
 
 const a = newNote('nota', 1, { id: 'a', title: 'Hábitos atómicos', html: '' });
@@ -39,5 +39,13 @@ describe('exportar enlaces', () => {
     const y = newNote('nota', 1, { id: 'y', title: 'Y', html: `<p>ver <a href="${noteHref('x')}">Viejo</a> y <a href="${noteHref('x')}">Nuevo título</a></p>` });
     const md = noteToMarkdown(y, [x, y]);
     expect(md).toContain('ver [[Nuevo título|Viejo]] y [[Nuevo título]]');
+  });
+});
+
+describe('retarget', () => {
+  it('cambia el destino en el texto y no dentro del código', () => {
+    const md = '[[A]] y `[[A]]`\n~~~\n[[A]]\n~~~\n```js\n[[A]]\n```\n- [[A#s|x]]\n| [[A\\|y]] |\n~~~\n[[A]]';
+    expect(retarget(md, (t) => (t === 'A' ? 'Z' : null)))
+      .toBe('[[Z]] y `[[A]]`\n~~~\n[[A]]\n~~~\n```js\n[[A]]\n```\n- [[Z#s|x]]\n| [[Z\\|y]] |\n~~~\n[[A]]');
   });
 });

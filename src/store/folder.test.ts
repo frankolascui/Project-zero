@@ -257,13 +257,204 @@ nota[^1]
     keeps(root.file('A/Rara.md')!.text);
   });
 
-  it('al editarla conserva propiedades, tabla y adjuntos, y guarda una vez el original', async () => {
+  it('al añadir texto, todo lo que no tocaste queda letra por letra y no hace falta copia', async () => {
     const { root, s, n } = await open();
     await s.saveNotes([{ ...n, html: `${n.html}<p>más</p>`, updatedAt: 8e15 }]);
     await s.saveNotes([{ ...n, html: `${n.html}<p>más y más</p>`, updatedAt: 8e15 }]);
     const t = root.file('A/Rara.md')!.text;
-    for (const x of ['aliases: [uno, dos]', '![[foto.png]]', '[[No existe|alias]]', '$x_1$', '| 1 | [[Otra\\|o]] |', '> [!note] Aviso', 'más y más']) expect(t).toContain(x);
+    expect(t).toContain(body.trimEnd());
+    expect(t.trimEnd().endsWith('más y más')).toBe(true);
+    expect(t).toContain('aliases: [uno, dos]\ncssclasses:\n  - ancho\nprioridad: 3');
+    expect(root.entries.has('.papelera')).toBe(false);
+  });
+
+  it('al borrar algo que la app no sabe escribir, guarda antes el original una sola vez', async () => {
+    const { root, s, n } = await open();
+    const html = n.html.replace(/<table[\s\S]*<\/table>/, '');
+    expect(html).not.toBe(n.html);
+    await s.saveNotes([{ ...n, html, updatedAt: 8e15 }]);
+    await s.saveNotes([{ ...n, html: `${html}<p>fin</p>`, updatedAt: 8e15 }]);
+    const t = root.file('A/Rara.md')!.text;
+    expect(t).not.toContain('| a | b |');
+    for (const x of ['<!-- oculto -->', '> [!note] Aviso\n> cuerpo', '[^1]: pie', 'fin']) expect(t).toContain(x);
     const trash = (root.entries.get('.papelera') as FakeDir).entries.get('A') as FakeDir;
     expect([...trash.entries.values()].map((f) => (f as FakeFile).text)).toEqual([RARE]);
+  });
+});
+
+describe('almacén carpeta: choques con Obsidian', () => {
+  const outside = (f: FakeFile, text: string, mtime = ++clock) => { f.text = text; f.mtime = mtime; };
+
+  it('si escribes mientras se relee la carpeta, no pisa lo que editaste fuera', async () => {
+    const root = new FakeDir('V');
+    root.put('N.md', 'uno');
+    const s = folderStore(root, base());
+    const n = (await s.load()).notes[0];
+    outside(root.file('N.md')!, 'uno, desde Obsidian');
+    expect(await s.rescan((id) => id === n.id)).toEqual({ changed: [], removed: [] });
+    const newer = await s.saveNotes([{ ...n, html: '<p>uno, desde la app</p>', updatedAt: 8e15 }]);
+    expect(newer.map((x) => x.html.trim())).toEqual(['<p>uno, desde Obsidian</p>']);
+    expect(root.file('N.md')!.text).toBe('uno, desde Obsidian');
+  });
+
+  it('nota un cambio de fuera aunque el archivo traiga una fecha más vieja', async () => {
+    const root = new FakeDir('V');
+    root.put('N.md', 'uno');
+    const s = folderStore(root, base());
+    const n = (await s.load()).notes[0];
+    outside(root.file('N.md')!, 'restaurado', 5);
+    expect(await s.saveNotes([{ ...n, html: '<p>mío</p>' }])).toHaveLength(1);
+    expect(root.file('N.md')!.text).toBe('restaurado');
+  });
+
+  it('si solo cambió la fecha del archivo, no hay choque', async () => {
+    const root = new FakeDir('V');
+    root.put('N.md', 'uno');
+    const s = folderStore(root, base());
+    const n = (await s.load()).notes[0];
+    root.file('N.md')!.mtime = ++clock;
+    expect((await s.rescan()).changed).toEqual([]);
+    root.file('N.md')!.mtime = ++clock;
+    expect(await s.saveNotes([{ ...n, html: '<p>dos</p>', updatedAt: 8e15 }])).toEqual([]);
+    expect(root.file('N.md')!.text).toContain('dos');
+  });
+
+  it('mover una nota recién editada fuera la mueve con el texto nuevo', async () => {
+    const root = new FakeDir('V');
+    root.put('N.md', 'uno');
+    const s = folderStore(root, base());
+    const n = (await s.load()).notes[0];
+    outside(root.file('N.md')!, 'nuevo');
+    const [theirs] = await s.freshNotes!([n.id]);
+    expect(theirs.updatedAt).toBeGreaterThan(n.updatedAt);
+    expect(await s.saveNotes([{ ...theirs, folder: 'B', updatedAt: 8e15 }])).toEqual([]);
+    expect(root.file('B/N.md')!.text.endsWith('nuevo')).toBe(true);
+    expect(root.file('N.md')).toBeUndefined();
+  });
+
+  it('varias copias de una nota con el mismo id son notas distintas y cada una guarda en su archivo', async () => {
+    const root = new FakeDir('V');
+    for (const f of ['Plan 1.md', 'Plan 2.md', 'Plan.md']) root.put(f, `---\nid: abc\n---\n${f}`);
+    const s = folderStore(root, base());
+    const { notes } = await s.load();
+    expect(new Set(notes.map((n) => n.id)).size).toBe(3);
+    expect(notes.find((n) => n.id === 'abc')!.title).toBe('Plan');
+    const two = notes.find((n) => n.title === 'Plan 2')!;
+    await s.saveNotes([{ ...two, html: '<p>cambiada</p>', updatedAt: 8e15 }]);
+    expect(root.file('Plan 2.md')!.text).toContain('cambiada');
+    expect(root.file('Plan 1.md')!.text).toContain('Plan 1.md');
+    expect(root.file('Plan.md')!.text).toContain('Plan.md');
+  });
+
+  it('un archivo nuevo donde antes había otro no se queda con su nota', async () => {
+    const root = new FakeDir('V');
+    root.put('Sin título.md', 'vieja');
+    const s = folderStore(root, base());
+    const n = (await s.load()).notes[0];
+    await s.saveNotes([{ ...n, title: 'Zeta', folder: 'Z', updatedAt: 8e15 }]);
+    root.put('Sin título.md', 'nueva');
+    const { changed } = await s.rescan();
+    expect(changed).toHaveLength(1);
+    expect(changed[0].id).not.toBe(n.id);
+    const again = (await folderStore(root, base()).load()).notes;
+    expect(again.find((x) => x.id === n.id)!.title).toBe('Zeta');
+  });
+
+  it('una nota que no se puede escribir no frena a las demás', async () => {
+    const root = new FakeDir('V');
+    const s = folderStore(root, base());
+    await s.load();
+    const bad = newNote('nota', 1, { title: 'Mala', folder: 'X' }), ok = newNote('nota', 1, { title: 'Buena', html: '<p>b</p>' });
+    root.getDirectoryHandle = async () => { throw new Error('bloqueada'); };
+    const err = await s.saveNotes([bad, ok]).catch((e) => e);
+    expect(err).toMatchObject({ name: 'PartialSave', failed: [bad.id] });
+    expect(root.file('Buena.md')!.text).toContain('b');
+  });
+
+  it('un archivo que no se puede leer un momento no da la nota por borrada', async () => {
+    const root = new FakeDir('V');
+    root.put('N.md', 'uno');
+    const s = folderStore(root, base());
+    await s.load();
+    root.file('N.md')!.getFile = async () => { throw new Error('en uso'); };
+    expect(await s.rescan()).toEqual({ changed: [], removed: [] });
+  });
+});
+
+describe('almacén carpeta: enlaces', () => {
+  it('al renombrar o mover una nota, los enlaces de los otros archivos la siguen y nada más cambia', async () => {
+    const root = new FakeDir('V');
+    root.put('Mente/Foco.md', 'x');
+    root.put('A.md', 'Ver [[foco]], [[Foco#Uno|así]] y [[Mente/Foco]].\n\n`[[Foco]]` | [[Otra]]  \n* raro\n');
+    const s = folderStore(root, base());
+    const { notes } = await s.load();
+    const foco = notes.find((n) => n.title === 'Foco')!;
+    await s.saveNotes([{ ...foco, title: 'Atención', folder: 'Mente/2', updatedAt: 8e15 }]);
+    expect(root.file('A.md')!.text).toBe('Ver [[Atención]], [[Atención#Uno|así]] y [[Mente/2/Atención]].\n\n`[[Foco]]` | [[Otra]]  \n* raro\n');
+    expect((await s.rescan()).changed).toEqual([]);
+    const again = (await folderStore(root, base()).load()).notes;
+    expect(again.find((n) => n.title === 'A')!.html.split(`#nota/${foco.id}`)).toHaveLength(4);
+  });
+
+  it('entiende enlaces al día, a la ruta y con «&», y escribe el nombre del archivo', async () => {
+    const root = new FakeDir('V');
+    root.put('Diario/2026-12-28.md', 'x'); root.put('Yo & tú.md', 'x');
+    root.put('A.md', '[[2026-12-28]] [[Diario/2026-12-28|ayer]] [[Yo & tú]]');
+    const s = folderStore(root, base());
+    const { notes } = await s.load();
+    const a = notes.find((n) => n.title === 'A')!, d = notes.find((n) => n.kind === 'diario')!;
+    expect(a.html.match(/#nota\//g)).toHaveLength(3);
+    const q = newNote('nota', 1, { title: '¿Qué?', html: '<p>q</p>' });
+    await s.saveNotes([q, { ...a, html: `<p><a href="#nota/${d.id}">el lunes</a> <a href="#nota/${q.id}">¿Qué?</a></p>`, updatedAt: 8e15 }]);
+    expect(root.file('A.md')!.text).toContain('[[2026-12-28|el lunes]] [[¿Qué-|¿Qué?]]');
+  });
+
+  it('dos notas con el mismo nombre se enlazan por su ruta', async () => {
+    const root = new FakeDir('V');
+    root.put('A/Índice.md', 'a'); root.put('B/Índice.md', 'b'); root.put('N.md', 'n');
+    const s = folderStore(root, base());
+    const { notes } = await s.load();
+    const b = notes.find((n) => n.folder === 'B')!, n = notes.find((x) => x.title === 'N')!;
+    await s.saveNotes([{ ...n, html: `<p><a href="#nota/${b.id}">Índice</a></p>`, updatedAt: 8e15 }]);
+    expect(root.file('N.md')!.text).toContain('[[B/Índice|Índice]]');
+    const again = (await folderStore(root, base()).load()).notes;
+    expect(again.find((x) => x.title === 'N')!.html).toContain(`#nota/${b.id}`);
+  });
+
+  it('si no se puede escribir, no deja archivos vacíos ni copias numeradas', async () => {
+    const root = new FakeDir('V'), s = folderStore(root, base());
+    await s.load();
+    const write = FakeFile.prototype.createWritable;
+    FakeFile.prototype.createWritable = async () => { throw new Error('disco lleno'); };
+    const n = newNote('nota', 5, { title: 'Uno', html: '<p>a</p>' });
+    try { for (let i = 0; i < 3; i++) await expect(s.saveNotes([n])).rejects.toThrow('disco lleno'); }
+    finally { FakeFile.prototype.createWritable = write; }
+    expect([...root.entries.keys()]).toEqual([]);
+    await s.saveNotes([n]);
+    expect([...root.entries.keys()]).toEqual(['Uno.md']);
+  });
+
+  it('tras renombrar una nota, las que enlazan a ella se siguen guardando con [[nombre]] a secas', async () => {
+    const root = new FakeDir('V'), s = folderStore(root, base());
+    root.put('A.md', 'a'); root.put('B.md', 'Ver [[A]]\n\nfin\n');
+    const { notes } = await s.load();
+    const a = notes.find((n) => n.title === 'A')!, b = notes.find((n) => n.title === 'B')!;
+    await s.saveNotes([{ ...a, title: 'Z' }]);
+    const [up] = s.takeRelinked();
+    expect(up).toMatchObject({ id: b.id });
+    expect(up.html).toContain('>Z</a>');
+    expect(s.takeRelinked()).toEqual([]);
+    await s.saveNotes([{ ...up, html: up.html.replace('Ver', 'Mira') }]);
+    expect(root.file('B.md')!.text).toContain('Mira [[Z]]\n\nfin\n');
+  });
+
+  it('renombrar una nota y mover otra que la enlaza, a la vez', async () => {
+    const root = new FakeDir('V'), s = folderStore(root, base());
+    root.put('A.md', 'a'); root.put('B.md', 'Ver  [[A]]\n');
+    const { notes } = await s.load();
+    const a = notes.find((n) => n.title === 'A')!, b = notes.find((n) => n.title === 'B')!;
+    await s.saveNotes([{ ...a, title: 'Z' }, { ...b, folder: 'C' }]);
+    expect(root.file('C/B.md')!.text).toContain('Ver  [[Z]]\n');
+    expect(s.takeRelinked()[0]).toMatchObject({ id: b.id, folder: 'C' });
   });
 });

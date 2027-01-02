@@ -87,3 +87,26 @@ export function activePaths(plan: Plan, practices: Practice[], today: string): {
   }
   return out.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.last.localeCompare(a.last) || a.goal.createdAt - b.goal.createdAt);
 }
+
+/** Cuántos caminos salen en la pantalla principal. El resto espera en «Más caminos» y en el mapa. */
+export const MAIN_MAX = 3;
+
+/** Los caminos principales: fijados, luego los que practicas y después los demás activos, por prioridad del ámbito. */
+export function mainPaths(areas: Area[], plan: Plan, practices: Practice[], today: string): { main: Goal[]; rest: Goal[] } {
+  const going = activePaths(plan, practices, today).map((x) => x.goal);
+  const rootOrder = (id: string | null) => { let a = areas.find((x) => x.id === id); while (a?.parentId) a = areas.find((x) => x.id === a!.parentId); return a?.order ?? 99; };
+  const all = plan.goals.filter((g) => g.path && g.status !== 'descartada');
+  const open = all.filter((g) => g.status === 'activa' && !going.includes(g) && pathState(plan, g.id).some((s) => s.state === 'actual'))
+    .sort((a, b) => rootOrder(a.areaId) - rootOrder(b.areaId) || a.createdAt - b.createdAt);
+  const main = [...going, ...open].slice(0, MAIN_MAX);
+  const rank = (g: Goal) => (g.status === 'cumplida' ? 2 : g.status === 'pausada' ? 1 : 0);
+  return { main, rest: all.filter((g) => !main.includes(g)).sort((a, b) => rank(a) - rank(b) || rootOrder(a.areaId) - rootOrder(b.areaId) || a.createdAt - b.createdAt) };
+}
+
+/** Pone un camino entre los principales (y lo activa si estaba en pausa). Si ya no cabe, el último deja su sitio. */
+export function makeMain(plan: Plan, goalId: string, main: Goal[]): Plan {
+  const keep = new Set([...main.filter((g) => g.id !== goalId).slice(0, MAIN_MAX - 1).map((g) => g.id), goalId]);
+  return { ...plan, goals: plan.goals.map((g) => (!g.path ? g : {
+    ...g, pinned: keep.has(g.id), ...(g.id === goalId && g.status === 'pausada' ? { status: 'activa' as const } : {}),
+  })) };
+}

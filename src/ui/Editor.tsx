@@ -1,5 +1,5 @@
 // Editor de una nota, estilo documento: título, cuerpo con formato, etiquetas y ámbitos. Guarda solo mientras escribes.
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { EditorContent, Extension, InputRule, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extension-placeholder';
@@ -16,6 +16,7 @@ import { areaPath, flatten } from '../lib/areas';
 import { fileName, noteToMarkdown } from '../lib/markdown';
 import { download } from './download';
 import { backlinks, CLOSED_WIKI, NOTE_HREF, noteHref, suggestNotes, titleIndex, wikiQuery } from '../lib/links';
+import { slashItems, slashQuery, type SlashId } from '../lib/slash';
 import { useNoteLinks } from './NoteLinks';
 
 interface Props {
@@ -29,9 +30,14 @@ interface Props {
   onTag?: (tag: string) => void;
   /** Solo el texto (diario de Hoy): sin título, propiedades ni enlaces. */
   bare?: boolean;
+  fav?: boolean;
+  onFav?: () => void;
 }
 
-export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = false }: Props) {
+/** Con ratón, los botones de formato salen al seleccionar texto; en el móvil están siempre. */
+const MOUSE = typeof matchMedia === 'function' && matchMedia('(hover: hover) and (min-width: 861px)').matches;
+
+export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = false, fav, onFav }: Props) {
   // Lo último de la nota y del callback: el editor se crea una vez por nota y los lee al escribir.
   const latest = useRef(note);
   latest.current = note;
@@ -60,6 +66,17 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
     const exact = l.notes.some((n) => n.title.trim().toLowerCase() === q.toLowerCase());
     return q && !exact ? [...found, { id: null, title: q }] : found;
   };
+
+  // «/»: el menú de formato. `closed` recuerda dónde se cerró con Esc, para no volver a abrirlo ahí.
+  type Slash = { query: string; from: number; to: number; left: number; top: number; sel: number };
+  const [slash, setSlash] = useState<Slash | null>(null);
+  const slashRef = useRef<Slash | null>(null);
+  slashRef.current = slash;
+  const closed = useRef(-1);
+  const slashOptions = () => (slashRef.current ? slashItems(slashRef.current.query, !!linksRef.current) : []);
+  // Botones de formato sobre el texto seleccionado (con ratón).
+  const [float, setFloat] = useState<{ left: number; top: number } | null>(null);
+  const pressing = useRef(false);
 
   // Al cerrar «]]» a mano se crea el enlace; si no existe una nota con ese título, se crea (como al elegirla).
   const closeWiki = useRef(Extension.create({
@@ -90,13 +107,22 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
       TableKit.configure({ table: { resizable: false } }),
       Image.configure({ inline: true, allowBase64: true }),
       TaskItem.configure({ nested: true }),
-      Placeholder.configure({ placeholder: note.kind === 'diario' ? '¿Qué ha pasado hoy? ¿Qué piensas, qué sientes, qué has aprendido?' : 'Escribe…' }),
+      Placeholder.configure({ placeholder: note.kind === 'diario' ? '¿Qué ha pasado hoy? ¿Qué piensas, qué sientes, qué has aprendido?' : ({ editor: e }) => (e.isEmpty ? 'Escribe, o pulsa / para títulos, listas y tareas' : 'Pulsa / para dar formato') }),
     ],
     content: note.html,
-    onUpdate: ({ editor: e }) => { const html = e.getHTML(); shown.current = html; own.current.add(html); emit.current({ ...latest.current, html, updatedAt: Date.now() }); checkWiki(e); },
-    onSelectionUpdate: ({ editor: e }) => checkWiki(e),
+    onUpdate: ({ editor: e }) => { const html = e.getHTML(); shown.current = html; own.current.add(html); emit.current({ ...latest.current, html, updatedAt: Date.now() }); checkWiki(e); checkSlash(e); },
+    onSelectionUpdate: ({ editor: e }) => { checkWiki(e); checkSlash(e); checkFloat(e); },
+    onFocus: ({ editor: e }) => checkFloat(e),
+    onBlur: () => { setSlash(null); setFloat(null); },
     editorProps: {
       handleKeyDown: (_view, ev) => {
+        const sl = slashRef.current, opts = slashOptions();
+        if (sl && opts.length) {
+          if (ev.key === 'ArrowDown') { setSlash({ ...sl, sel: (sl.sel + 1) % opts.length }); return true; }
+          if (ev.key === 'ArrowUp') { setSlash({ ...sl, sel: (sl.sel - 1 + opts.length) % opts.length }); return true; }
+          if (ev.key === 'Escape') { ev.stopPropagation(); closed.current = sl.from; setSlash(null); return true; }
+          if (ev.key === 'Enter' || ev.key === 'Tab') { runSlash.current((opts[sl.sel] ?? opts[0]).id); return true; }
+        }
         const w = wikiRef.current;
         if (!w) return false;
         const n = options().length;
@@ -128,6 +154,53 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
     const box = (e.view.dom.closest('.doc') as HTMLElement | null)?.getBoundingClientRect();
     setWiki({ query: q, from: pos - q.length - 2, to: pos, left: c.left - (box?.left ?? 0), top: c.bottom - (box?.top ?? 0) + 4, sel: wikiRef.current?.query === q ? wikiRef.current.sel : 0 });
   }
+
+  function checkSlash(e: NonNullable<typeof editor>) {
+    const { $from, empty } = e.state.selection;
+    const q = empty && !e.isActive('code') && !$from.parent.type.spec.code ? slashQuery($from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')) : null;
+    const from = q === null ? -1 : $from.pos - q.length - 1;
+    if (from !== closed.current) closed.current = -1;
+    if (q === null || closed.current >= 0) { if (slashRef.current) setSlash(null); return; }
+    const c = e.view.coordsAtPos(from), box = (e.view.dom.closest('.doc') as HTMLElement | null)?.getBoundingClientRect();
+    // Sin sitio debajo, se abre hacia arriba.
+    const height = slashItems(q, !!linksRef.current).length * 34 + 10, up = c.bottom + height > window.innerHeight - 70 && c.top > height;
+    setSlash({ query: q, from, to: $from.pos, left: Math.max(0, Math.min(c.left - (box?.left ?? 0), (box?.width ?? 999) - 236)), top: (up ? c.top - height - 4 : c.bottom + 4) - (box?.top ?? 0), sel: slashRef.current?.query === q ? slashRef.current.sel : 0 });
+  }
+  const runSlash = useRef<(id: SlashId) => void>(() => {});
+  runSlash.current = (id) => {
+    const sl = slashRef.current;
+    if (!sl || !editor) return;
+    setSlash(null);
+    const c = editor.chain().focus().deleteRange({ from: sl.from, to: sl.to });
+    if (id === 'titulo') c.setHeading({ level: 1 }).run();
+    else if (id === 'subtitulo') c.setHeading({ level: 2 }).run();
+    else if (id === 'lista') c.toggleBulletList().run();
+    else if (id === 'numeros') c.toggleOrderedList().run();
+    else if (id === 'tareas') c.toggleTaskList().run();
+    else if (id === 'cita') (editor.isActive('listItem') || editor.isActive('taskItem') ? c.clearNodes() : c).toggleBlockquote().run();
+    else if (id === 'codigo') c.setCodeBlock().run();
+    else if (id === 'separador') c.setHorizontalRule().run();
+    else c.insertContent('[[').run();
+  };
+
+  function checkFloat(e: NonNullable<typeof editor>) {
+    if (!MOUSE || pressing.current) return;
+    const { from, to, empty } = e.state.selection;
+    if (empty || !e.isFocused || !e.state.doc.textBetween(from, to).trim()) { setFloat(null); return; }
+    const a = e.view.coordsAtPos(from), box = (e.view.dom.closest('.doc') as HTMLElement | null)?.getBoundingClientRect();
+    if (!box) return;
+    // Encima de la selección; si su principio no se ve, debajo del final, y siempre dentro de la pantalla.
+    const y = a.top >= 54 ? a.top - 46 : e.view.coordsAtPos(to).bottom + 6;
+    setFloat({ left: Math.max(0, Math.min(a.left - box.left, box.width - 340)), top: Math.max(8, Math.min(y, window.innerHeight - 56)) - box.top });
+  }
+  // Mientras arrastras para seleccionar, los botones esperan a que sueltes.
+  useEffect(() => {
+    if (!MOUSE || !editor) return;
+    const up = () => { if (!pressing.current) return; pressing.current = false; setTimeout(() => { if (!editor.isDestroyed) checkFloat(editor); }); };
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+  }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickRef = useRef<(o: { id: string | null; title: string }) => void>(() => {});
   pickRef.current = (o) => {
@@ -168,8 +241,8 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
     else editor.chain().focus().setLink({ href: url.trim() }).run();
   };
 
-  const btn = (label: string, active: boolean | undefined, run: () => void, title: string) => (
-    <button type="button" className={`tool${active ? ' on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={run} title={title}>{label}</button>
+  const btn = (label: ReactNode, active: boolean | undefined, run: () => void, title: string) => (
+    <button type="button" className={`tool${active ? ' on' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={run} title={title} aria-label={title} aria-pressed={!!active}>{label}</button>
   );
   const ch = () => editor!.chain().focus();
 
@@ -191,6 +264,7 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
             <button type="button" className="crumb" onClick={onMove} disabled={!onMove} title="Mover a otra carpeta"><Icon name="carpeta" /><span>{place ? place.split('/').join(' / ') : 'Sin carpeta'}</span></button>
             <span className="spacer" />
             <span className="muted small doc-date">{new Date(note.updatedAt).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+            {onFav && <button type="button" className={`icon fav${fav ? ' on' : ''}`} aria-pressed={!!fav} aria-label="Favorita" title={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'} onClick={onFav}><Icon name="star" /></button>}
             <button type="button" className="icon" aria-label="Acciones de la nota" onClick={(e) => setMenu({ ...under(e.currentTarget), items: actions })}><Icon name="puntos" /></button>
           </div>
           <textarea ref={title} rows={1} className="doc-title" value={note.title} placeholder="Título" aria-label="Título" onChange={(e) => patch({ title: e.target.value.replace(/\n/g, ' ') })}
@@ -204,22 +278,31 @@ export function Editor({ note, areas, onChange, onDelete, onMove, onTag, bare = 
           </div>
         </>
       )}
-      {editor && (
-        <div className="toolbar">
+      {editor && (!MOUSE || float) && (
+        <div className={`toolbar${MOUSE ? ' float' : ''}`} style={MOUSE ? float! : undefined} role="toolbar" aria-label="Formato">
           {btn('B', s?.bold, () => ch().toggleBold().run(), 'Negrita (Ctrl+B)')}
           {btn('I', s?.italic, () => ch().toggleItalic().run(), 'Cursiva (Ctrl+I)')}
           {btn('H1', s?.h1, () => ch().toggleHeading({ level: 1 }).run(), 'Título')}
           {btn('H2', s?.h2, () => ch().toggleHeading({ level: 2 }).run(), 'Subtítulo')}
-          {btn('•', s?.bullet, () => ch().toggleBulletList().run(), 'Lista')}
-          {btn('1.', s?.ordered, () => ch().toggleOrderedList().run(), 'Lista numerada')}
-          {btn('☐', s?.task, () => ch().toggleTaskList().run(), 'Tareas')}
-          {btn('❝', s?.quote, () => ch().toggleBlockquote().run(), 'Cita')}
-          {btn('↗', s?.link, setLink, 'Enlace')}
+          {btn(<Icon name="vinetas" />, s?.bullet, () => ch().toggleBulletList().run(), 'Lista')}
+          {btn(<Icon name="numeros" />, s?.ordered, () => ch().toggleOrderedList().run(), 'Lista numerada')}
+          {btn(<Icon name="tarea" />, s?.task, () => ch().toggleTaskList().run(), 'Tareas')}
+          {btn(<Icon name="cita" />, s?.quote, () => ch().toggleBlockquote().run(), 'Cita')}
+          {btn(<Icon name="enlace" />, s?.link, setLink, 'Enlace')}
         </div>
       )}
-      <div className="doc-body-wrap" onClick={onDocClick}>
+      <div className="doc-body-wrap" onClick={onDocClick} onPointerDown={() => { pressing.current = true; setFloat(null); }}>
         <EditorContent editor={editor} className="doc-body" />
       </div>
+      {slash && slashOptions().length > 0 && (
+        <ul className="wiki-pop slash-pop" style={{ left: slash.left, top: slash.top }} role="listbox" aria-label="Dar formato">
+          {slashOptions().map((o, i) => (
+            <li key={o.id} role="option" aria-selected={i === slash.sel}>
+              <button type="button" className={i === slash.sel ? 'on' : ''} onMouseDown={(e) => { e.preventDefault(); runSlash.current(o.id); }}><Icon name={o.icon} />{o.label}</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {wiki && options().length > 0 && (
         <ul className="wiki-pop" style={{ left: wiki.left, top: wiki.top }} role="listbox">
           {options().map((o, i) => (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AREAS } from './areas';
 import { EMPTY_PLAN } from './plan';
-import { activePaths, areaHue, layoutTree } from './tree';
+import { activePaths, areaHue, layoutTree, mainPaths, makeMain } from './tree';
 import type { Goal, Plan, Practice, Step } from '../types';
 
 const goal = (id: string, areaId: string | null, extra: Partial<Goal> = {}): Goal => ({ id, title: id, areaId, why: '', deadline: '', status: 'activa', createdAt: 1, path: true, ...extra });
@@ -47,5 +47,25 @@ describe('árbol grande (radial)', () => {
       [...steps('a', 3), ...steps('b', 3), ...steps('c', 3), ...steps('d', 2, 2)]);
     const list = activePaths(p, [pr('b', '2026-12-10'), pr('c', '2026-11-01')], '2026-12-17');
     expect(list.map((x) => x.goal.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('caminos principales', () => {
+  const ids = (g: Goal[]) => g.map((x) => x.id);
+  const gs = [goal('a', 'hobbies'), goal('b', 'salud'), goal('c', 'fisica', { pinned: true }), goal('d', 'mente'), goal('e', 'salud', { status: 'pausada' }), goal('f', 'salud', { status: 'cumplida' }), goal('g', 'salud', { status: 'descartada' })];
+  const p = plan(gs, gs.flatMap((g) => steps(g.id, 3, g.status === 'cumplida' ? 3 : 1)));
+  it('enseña tres: fijados, practicados y luego por prioridad del ámbito', () => {
+    const r = mainPaths(DEFAULT_AREAS, p, [pr('a', '2026-12-20')], '2026-12-20');
+    expect(ids(r.main)).toEqual(['c', 'a', 'b']);
+    expect(ids(r.rest)).toEqual(['d', 'e', 'f']);
+  });
+  it('hacer principal uno en pausa lo activa y cede el sitio el último', () => {
+    const r = mainPaths(DEFAULT_AREAS, p, [], '2026-12-20');
+    const next = makeMain(p, 'e', r.main);
+    expect(next.goals.find((g) => g.id === 'e')!.status).toBe('activa');
+    const ids2 = ids(mainPaths(DEFAULT_AREAS, next, [], '2026-12-20').main);
+    expect(ids2).toHaveLength(3);
+    expect(ids2).toContain('e');
+    expect(ids2).toEqual(expect.arrayContaining(ids(r.main).slice(0, 2)));
   });
 });

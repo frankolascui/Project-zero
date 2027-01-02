@@ -55,12 +55,13 @@ export function ImportExport({ data, folder, onImport, onRestore, onConvertLinks
   };
 
   const exportZip = () => {
-    const files: Record<string, Uint8Array> = {};
+    const files: Record<string, Uint8Array> = {}, used = new Set<string>(); // en Windows «Idea.md» e «idea.md» son el mismo archivo
     for (const n of data.notes) {
       if (inTrash(n)) continue;
       const dir = placeOf(n) ? `${placeOf(n)}/` : '';
       let path = `${dir}${fileName(n)}`;
-      for (let i = 2; files[path]; i++) path = `${dir}${fileName(n).replace(/\.md$/, ` ${i}.md`)}`;
+      for (let i = 2; used.has(path.toLowerCase()); i++) path = `${dir}${fileName(n).replace(/\.md$/, ` ${i}.md`)}`;
+      used.add(path.toLowerCase());
       files[path] = strToU8(noteToMarkdown(n, data.notes));
     }
     download(`sss-notas-${new Date().toISOString().slice(0, 10)}.zip`, zipSync(files) as BlobPart, 'application/zip');

@@ -4,7 +4,8 @@ import type { Area, Data, Note, Plan, Practice } from '../types';
 export interface Store {
   kind: 'local' | 'cloud';
   load(): Promise<Data>;
-  /** Guarda las notas. Devuelve las que en la nube ya eran más nuevas (no se guardaron): la app las carga y conserva tu versión como copia. */
+  /** Guarda las notas. Devuelve las que en la nube ya eran más nuevas (no se guardaron): la app las carga y conserva tu versión como copia.
+   *  Lanza PartialSave (lib/sync) si solo se pudo guardar una parte. */
   saveNotes(notes: Note[]): Promise<Note[]>;
   /** Cómo están ahora en la nube unas notas (para moverlas sin pisar lo escrito en otro dispositivo). */
   freshNotes?(ids: string[]): Promise<Note[]>;

@@ -1,4 +1,4 @@
-// Caminos: «Ahora» arriba y debajo el árbol grande con todos los caminos, en zonas de color por ámbito.
+// Caminos: los principales; el mapa con todos los caminos se abre aparte.
 import type { Area, Note, Plan, Practice } from '../types';
 import { Paths } from './Paths';
 
