@@ -51,6 +51,7 @@ export function NotesView(p: Props) {
   // Una nota nueva nace junto a la que tienes abierta.
   const here = p.selected && p.selected.kind !== 'diario' ? placeOf(p.selected) : '';
   const missing = useMemo(() => { const have = new Set(allFolders(p.notes, p.folders).map((f) => f.toLowerCase())); return starterFolders(p.areas).some((f) => !have.has(f.toLowerCase())); }, [p.notes, p.folders, p.areas]);
+  const favs = p.ops.favs.flatMap((id) => p.notes.find((n) => n.id === id) ?? []);
   const newFolder = () => { setQ(''); p.onClearArea(); setEditing(`c:${p.ops.create('')}`); };
 
   const newMenu: MenuAt['items'] = [
@@ -90,7 +91,20 @@ export function NotesView(p: Props) {
               {!found.length && <li className="muted small pad">Ninguna nota coincide.</li>}
             </ul>
           ) : (
+            <>
+            {favs.length > 0 && (
+              <section className="favs" aria-label="Favoritos">
+                <h2>Favoritos</h2>
+                {favs.map((n) => (
+                  <div key={n.id} className={`tr${p.selected?.id === n.id ? ' on' : ''}`}>
+                    <button type="button" className="tr-main" onClick={() => p.onSelect(n)}><Icon name="star" /><span className="tr-name">{noteLabel(n)}</span></button>
+                    <button type="button" className="tr-dots" title="Quitar de favoritos" aria-label={`Quitar ${noteLabel(n)} de favoritos`} onClick={() => p.ops.toggleFav(n.id)}><Icon name="cerrar" /></button>
+                  </div>
+                ))}
+              </section>
+            )}
             <FolderTree tree={tree} selected={p.selected} onSelect={p.onSelect} ops={p.ops} fold={fold} editing={editing} setEditing={setEditing} />
+            </>
           )}
           {!searching && !p.notes.length && !p.folders.length && (
             <div className="list-empty">
@@ -112,7 +126,7 @@ export function NotesView(p: Props) {
       <div className="pane">
         {p.selected
           ? <><button type="button" className="ghost back-list" onClick={p.onBack}><Icon name="flecha" />Notas</button>{p.aboveEditor?.(p.selected)}
-              <Editor key={p.selected.id} note={p.selected} areas={p.areas} onChange={p.onChange} onDelete={p.ops.removeNote} onMove={() => p.ops.pickFor({ note: p.selected!.id })} onTag={(t) => { setQ(`#${t}`); if (matchMedia('(max-width: 860px)').matches) p.onBack(); }} /></>
+              <Editor key={p.selected.id} note={p.selected} areas={p.areas} onChange={p.onChange} onDelete={p.ops.removeNote} fav={p.ops.favs.includes(p.selected.id)} onFav={() => p.ops.toggleFav(p.selected!.id)} onMove={() => p.ops.pickFor({ note: p.selected!.id })} onTag={(t) => { setQ(`#${t}`); if (matchMedia('(max-width: 860px)').matches) p.onBack(); }} /></>
           : <NotesHome notes={p.notes} onSelect={p.onSelect} ops={p.ops} />}
       </div>
       {menu && <Menu at={menu} onClose={() => setMenu(null)} />}

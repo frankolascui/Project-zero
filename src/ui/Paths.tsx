@@ -1,4 +1,4 @@
-// Caminos estilo Duolingo dentro del skill tree. Cada camino es una habilidad partida en pasos;
+// Caminos: primero los principales (MainPaths); el mapa completo (BigTree) se abre aparte. Cada camino es una habilidad partida en pasos;
 // solo se abre el siguiente cuando superas el actual. La IA (opcional) solo propone los pasos.
 import { useState } from 'react';
 import { useBackClose } from '../lib/back';
@@ -7,7 +7,8 @@ import { useNoteLinks } from './NoteLinks';
 import { Icon } from './Icon';
 import { Menu, under, type MenuAt } from './Menu';
 import { BigTree } from './BigTree';
-import { NowStrip } from './NowStrip';
+import { MainPaths } from './MainPaths';
+import { mainPaths, makeMain } from '../lib/tree';
 import type { StepState } from '../lib/paths';
 import type { Step } from '../types';
 import type { Area, Plan, Practice } from '../types';
@@ -28,6 +29,8 @@ interface Props extends PracticeProps { areas: Area[]; plan: Plan; onPlan: (p: P
 export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath, onOpenArea, startArea }: Props) {
   const [open, setOpen] = useState<{ id: string; step: string | null } | null>(null);
   const [creating, setCreating] = useState<string | null | false>(false); // false = cerrado; string/null = ámbito elegido
+  const [map, setMap] = useState(startArea !== null); // desde un rango de Hoy se entra al mapa de ese ámbito
+  useBackClose(map && !open && creating === false, () => setMap(false));
   const paths = plan.goals.filter((g) => g.path && g.status !== 'descartada');
   const current = paths.find((g) => g.id === open?.id);
 
@@ -42,13 +45,23 @@ export function Paths({ areas, plan, onPlan, practices, onPractice, onDeletePath
             const { plan: p, goal } = createPath(plan, d, Date.now());
             onPlan(p); setCreating(false); openPath(goal.id, null);
           }} />
+        : map ? <>
+            <header className="page-head">
+              <h1>Mapa de caminos</h1>
+              <button type="button" className="ghost small" onClick={() => setMap(false)}>Ver solo los principales</button>
+              <button type="button" className="secondary small" onClick={() => setCreating(null)}>Nuevo camino</button>
+            </header>
+            <BigTree startArea={startArea} areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} onPause={(id, paused) => onPlan(setPathPaused(plan, id, paused))} />
+          </>
         : <>
             <header className="page-head">
               <h1>Caminos</h1>
-              <button type="button" className="primary small" onClick={() => setCreating(null)}>Nuevo camino</button>
+              {paths.length > 0 && <>
+                <button type="button" className="ghost small" onClick={() => setMap(true)}><Icon name="arbol" />Ver el mapa</button>
+                <button type="button" className="secondary small" onClick={() => setCreating(null)}>Nuevo camino</button>
+              </>}
             </header>
-            <NowStrip areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} />
-            <BigTree startArea={startArea} areas={areas} plan={plan} practices={practices} onOpen={openPath} onPractice={onPractice} onAddPath={(id) => setCreating(id)} onOpenArea={onOpenArea} onPause={(id, paused) => onPlan(setPathPaused(plan, id, paused))} />
+            <MainPaths areas={areas} plan={plan} practices={practices} onPlan={onPlan} onOpen={openPath} onPractice={onPractice} onNew={() => setCreating(null)} />
           </>}
     </div>
   );
@@ -91,6 +104,7 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
   const [sel, setSel] = useState<string | null>(initialStep ?? pr.current?.id ?? null);
   const today = dayKey(Date.now());
   const chosen = states.find((x) => x.step.id === sel);
+  const { main } = mainPaths(areas, plan, practices, today);
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   useBackClose(true, onBack);
@@ -102,7 +116,9 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
     onBack();
   };
   const actions: MenuAt['items'] = [
+    ...(pr.current && !main.some((g) => g.id === goalId) ? [{ label: 'Hacer principal', icon: 'star', run: () => onPlan(makeMain(plan, goalId, main)) }] : []),
     { label: 'Editar camino', icon: 'lapiz', run: () => setEditing(true) },
+    ...(goal.status === 'activa' || goal.status === 'pausada' ? [{ label: goal.status === 'pausada' ? 'Activar camino' : 'Pausar camino', icon: 'revision', run: () => onPlan(setPathPaused(plan, goalId, goal.status === 'activa')) }] : []),
     null,
     { label: 'Borrar camino', icon: 'papelera', danger: true, run: remove },
   ];
@@ -113,8 +129,6 @@ function PathMap({ plan, goalId, areas, onPlan, onBack, practices, onPractice, o
       <div className="row">
         <button type="button" className="ghost" onClick={onBack}>← Caminos</button>
         <span className="spacer" />
-        {pr.current && <button type="button" className="ghost small" onClick={() => onPlan(updatePath(plan, goalId, { pinned: !goal.pinned }))}
-          title="Lo que fijas aparece arriba, en «Ahora»">{goal.pinned ? 'Quitar de Ahora' : 'Fijar en Ahora'}</button>}
         <button type="button" className="icon" aria-label="Acciones del camino" onClick={(e) => setMenu({ ...under(e.currentTarget), title: goal.title, items: actions })}><Icon name="puntos" /></button>
         {menu && <Menu at={menu} onClose={() => setMenu(null)} />}
       </div>

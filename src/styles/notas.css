@@ -118,6 +118,22 @@ textarea.doc-title { min-height: 0; max-height: none; overflow: hidden; resize: 
 .wiki-pop button { width: 100%; min-height: 32px; justify-content: flex-start; text-align: left; background: none; border: 0; font-weight: 400; }
 .wiki-pop button.on, .wiki-pop button:hover { background: rgba(255, 255, 255, .08); }
 
+/* Guías de sangría y «+» de cada carpeta */
+.tr::before { content: ''; position: absolute; inset: 0 auto 0 12px; width: calc(var(--d, 0) * 16px); pointer-events: none; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 16px); }
+button.tr-plus { right: 26px; }
+.tr.is-folder:hover .tr-main, .tr.is-folder:focus-within .tr-main { padding-right: 56px; }
+.favs { margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.favs h2 { padding: 0 8px 4px; font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+
+/* Menú «/» y formato al seleccionar */
+.slash-pop { min-width: 224px; }
+.slash-pop button { gap: 10px; }
+.slash-pop svg { width: 16px; height: 16px; color: var(--ink-3); }
+.toolbar.float, .doc.bare .toolbar.float { position: absolute; z-index: 15; flex-wrap: nowrap; margin: 0; padding: 4px; background: var(--panel-solid); border: 1px solid var(--line-2); border-radius: 10px; box-shadow: var(--shadow); }
+.tiptap.ProseMirror-focused p.is-empty:not(.is-editor-empty)::before { content: attr(data-placeholder); color: var(--ink-3); float: left; height: 0; pointer-events: none; opacity: .7; }
+button.fav.on { color: var(--accent); }
+button.fav.on svg { fill: currentColor; }
+
 /* Grafo */
 .graph-page { display: flex; flex-direction: column; height: 100%; padding: 24px 24px 16px; gap: 12px; }
 .graph-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
@@ -137,6 +153,9 @@ textarea.doc-title { min-height: 0; max-height: none; overflow: hidden; resize: 
   .tr-count, .tr:hover .tr-count { visibility: visible; margin-right: 32px; }
   .tr-main, .tr:hover .tr-main, .tr:focus-within .tr-main { padding-right: 8px; }
   .tr:not(.is-folder) .tr-main { padding-right: 40px; }
+  button.tr-plus { display: none; }
+  .tr.is-folder:hover .tr-main, .tr.is-folder:focus-within .tr-main { padding-right: 8px; }
+  .tr::before { display: none; }
   button.tr-dots { opacity: 1; min-width: 40px; min-height: 40px; margin: 0; }
   .trash li { min-height: 40px; }
   .back-list { display: inline-flex; margin: 8px 0 0 4px; }

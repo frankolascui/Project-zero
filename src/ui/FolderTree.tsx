@@ -18,6 +18,8 @@ export interface FolderOps {
   /** Abre el buscador de carpetas para elegir destino. */
   pickFor: (what: { note: string } | { folder: string }) => void;
   newNote: (folder: string) => void;
+  favs: string[];
+  toggleFav: (id: string) => void;
 }
 
 type Drag = { kind: 'note' | 'folder'; id: string };
@@ -68,6 +70,7 @@ export function FolderTree({ tree, selected, onSelect, ops, fold, editing, setEd
   }, [tree, open, allDays, selected?.id]);
 
   const noteMenu = (n: Note): MenuAt['items'] => [
+    { label: ops.favs.includes(n.id) ? 'Quitar de favoritos' : 'Añadir a favoritos', icon: 'star', run: () => ops.toggleFav(n.id) },
     { label: 'Mover a…', icon: 'carpeta', run: () => ops.pickFor({ note: n.id }) },
     ...(n.kind === 'diario' ? [] : [{ label: 'Renombrar', icon: 'lapiz', hint: 'F2', run: () => setEditing(`n:${n.id}`) } as MenuItem]),
     null,
@@ -156,6 +159,7 @@ export function FolderTree({ tree, selected, onSelect, ops, fold, editing, setEd
                   <span className="tr-name">{label}</span>
                   {folder && r.f.count > 0 && <span className="tr-count">{r.f.count}</span>}
                 </button>}
+            {folder && path !== DIARY && editing !== key && <button type="button" className="tr-dots tr-plus" tabIndex={-1} title="Nota nueva aquí" aria-label={`Nota nueva en ${label}`} onClick={() => { reveal(path); ops.newNote(path); }}><Icon name="anadir" /></button>}
             {editing !== key && <button type="button" className="tr-dots" tabIndex={-1} aria-label={`Acciones de ${label}`} onClick={(e) => openMenu(e, label, items(), e.currentTarget)}><Icon name="puntos" /></button>}
           </div>
         );

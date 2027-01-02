@@ -571,6 +571,13 @@ export function App() {
     renameNote: (n, title) => { placedAt.current.delete(n.id); changeNotes([{ ...n, title, updatedAt: Date.now() }]); },
     pickFor: setPalette,
     newNote: (folder) => createNew(folder),
+    favs: data.plan.favs ?? [],
+    toggleFav: (id) => {
+      const plan = latest.current.plan, favs = plan.favs ?? [];
+      // Una nota nueva sin escribir aún no existe: no se puede fijar.
+      if (!favs.includes(id) && !latest.current.notes.some((n) => n.id === id)) { tell('Escribe algo antes de añadirla a favoritos.'); return; }
+      changePlan({ ...plan, favs: favs.includes(id) ? favs.filter((x) => x !== id) : [...favs, id] });
+    },
   };
 
   const capture = (text: string) => changeNotes([newNote('idea', Date.now(), { folder: INBOX, title: text.slice(0, 80), html: `<p>${escapeHtml(text)}</p>` })]);

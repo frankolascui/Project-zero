@@ -49,7 +49,7 @@ export interface Goal {
   createdAt: number;
   /** Camino estilo Duolingo: sus progresiones se desbloquean una a una. */
   path?: boolean;
-  /** Fijado a mano en «Ahora» (lo que estás haciendo ahora). */
+  /** Elegido a mano como principal: sale antes que los demás en Caminos. */
   pinned?: boolean;
 }
 
@@ -170,6 +170,8 @@ export interface Plan {
   systemWarnings?: string[];
   /** Carpetas de notas creadas a mano (así existen aunque estén vacías). Con carpeta de PC no se usa: mandan las del disco. */
   folders?: string[];
+  /** Notas favoritas (ids), arriba del árbol de carpetas y en este orden. */
+  favs?: string[];
   /** Tu rutina de gym (tabla editable). Vive en el plan, así viaja con la nube. */
   routine?: RoutineRow[];
 }
